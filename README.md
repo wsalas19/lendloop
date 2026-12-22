@@ -6,8 +6,7 @@ A neighbourhood tool-lending board with automated, signed workflows. Neighbours 
 rarely use, borrow what they need for a date range, and get email updates, due-date reminders and
 failure alerts through an n8n automation pipeline.
 
-Built for the Fluence International take-home with **Next.js (App Router) · TypeScript · Clerk ·
-Convex · n8n · Tailwind CSS**.
+Built with **Next.js (App Router) · TypeScript · Clerk · Convex · n8n · Tailwind CSS**.
 
 <img src="docs/screenshots/01-public-landing.png" alt="LendLoop public landing page" width="840" />
 
@@ -135,6 +134,24 @@ npm run test:e2e    # 16 Playwright tests against the real local stack
 All green as of 22 Dec 2026. What each test covers and how to reproduce:
 [`docs/testing.md`](docs/testing.md).
 
+## What I'd change for production
+
+- **n8n:** move from the single local container (SQLite) to managed/HA n8n with Postgres and
+  queue-mode workers, and promote workflow exports through CI instead of importing locally.
+- **Stable webhook URL:** replace the ephemeral tunnel with a named Cloudflare Tunnel on a custom
+  domain (or hosted n8n), so `LENDLOOP_N8N_WEBHOOK_URL` never rotates.
+- **Email:** swap Mailpit for a real transactional provider (Resend/Postmark/SES) with
+  SPF/DKIM/DMARC, bounce handling and per-recipient idempotency keys.
+- **Secrets:** store keys in a secret manager with rotation; support two active signing secrets so
+  `LENDLOOP_WEBHOOK_SECRET` can rotate without downtime.
+- **Hardening & observability:** rate limiting and security headers, structured logs plus
+  Sentry-style alerting on failed outbox events and workflow incidents.
+- **Operations:** Convex backups and a retention policy for `automationEvents`, a real admin
+  role-management flow with an audit trail instead of the env allow-list, and pagination/read-model
+  scaling for a larger board.
+
+Full list, with reasoning: [`docs/production.md`](docs/production.md#what-i-would-change-for-production).
+
 ## Docs
 
 | Document | What's inside |
@@ -149,5 +166,4 @@ All green as of 22 Dec 2026. What each test covers and how to reproduce:
 
 ---
 
-Built as a take-home project for **Fluence International**. Stack: Next.js 16, React 19, Convex
-1.52, Clerk 7, n8n 2.50, Mailpit 1.35, Tailwind CSS 4.
+Stack: Next.js 16, React 19, Convex 1.52, Clerk 7, n8n 2.50, Mailpit 1.35, Tailwind CSS 4.
