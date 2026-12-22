@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePaginatedQuery, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { Authenticated, Unauthenticated } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -10,9 +10,9 @@ import { CategoryIcon } from "@/components/CategoryIcon";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 import { EmptyState, ErrorBoundary, Skeleton } from "@/components/ui/States";
-import { LoadMore } from "@/components/ui/LoadMore";
+import { Pagination } from "@/components/ui/Pagination";
 import { Illustration, hasIllustration } from "@/components/Illustration";
-import { PAGE_SIZE } from "@/lib/pagination";
+import { useKeptData, usePage } from "@/lib/usePage";
 import {
   ArrowRightIcon,
   BoxIcon,
@@ -188,17 +188,13 @@ function AvailableTools() {
 }
 
 function PublicToolList() {
-  const {
-    results: tools,
-    status,
-    loadMore,
-  } = usePaginatedQuery(api.tools.listPublic, {}, { initialNumItems: PAGE_SIZE.publicTools });
-  const availableCount = useQuery(api.tools.publicAvailableCount);
+  const { page, setPage, anchorRef } = usePage();
+  const { data, isStale } = useKeptData(useQuery(api.tools.listPublic, { page }));
 
-  if (status === "LoadingFirstPage") {
+  if (data === undefined) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading available tools">
-        {Array.from({ length: PAGE_SIZE.publicTools }, (_, index) => (
+        {Array.from({ length: 6 }, (_, index) => (
           <div key={index} className="rounded-2xl border border-line bg-surface p-5">
             <div className="flex items-start justify-between">
               <Skeleton className="h-11 w-11" />
@@ -212,14 +208,18 @@ function PublicToolList() {
     );
   }
 
+  const staleClass = isStale ? "opacity-60" : "opacity-100";
+
   return (
-    <div>
-      <p className="mb-4 text-sm text-muted" data-testid="public-tool-count">
-        {availableCount === undefined
-          ? "Loading tools…"
-          : `${availableCount} ${availableCount === 1 ? "tool" : "tools"} available`}
+    <div ref={anchorRef} className="scroll-mt-24">
+      <p
+        className={`mb-4 text-sm text-muted transition-opacity ${staleClass}`}
+        data-testid="public-tool-count"
+        aria-busy={isStale || undefined}
+      >
+        {data.totalItems} {data.totalItems === 1 ? "tool" : "tools"} available
       </p>
-      {tools.length === 0 ? (
+      {data.items.length === 0 ? (
         <EmptyState
           icon={<BoxIcon className="h-6 w-6" />}
           illustration="empty-toolbox"
@@ -227,8 +227,13 @@ function PublicToolList() {
           description="Everything on the board is either borrowed or not listed yet. Check back soon — or sign in to share the first tool."
         />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="public-tool-list">
-          {tools.map((tool, index) => (
+        <ul
+          key={data.page}
+          className={`grid animate-fade-up gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${staleClass}`}
+          data-testid="public-tool-list"
+          aria-busy={isStale || undefined}
+        >
+          {data.items.map((tool, index) => (
             <li key={`${tool.name}-${tool.category}-${index}`}>
               <article
                 className="group flex h-full flex-col gap-6 rounded-2xl border border-line bg-surface p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md"
@@ -249,11 +254,7 @@ function PublicToolList() {
           ))}
         </ul>
       )}
-      <LoadMore
-        status={status}
-        onLoadMore={() => loadMore(PAGE_SIZE.publicTools)}
-        label="Load more tools"
-      />
+      <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />
     </div>
   );
 }

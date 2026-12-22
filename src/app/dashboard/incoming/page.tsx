@@ -2,18 +2,18 @@
 
 import { useReducer, useState } from "react";
 import Link from "next/link";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { RequestCard } from "@/components/requests/RequestCard";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState, ErrorBoundary, PageHeader, Skeleton } from "@/components/ui/States";
-import { LoadMore } from "@/components/ui/LoadMore";
+import { Pagination } from "@/components/ui/Pagination";
 import { useToast } from "@/components/ui/Toast";
 import { CheckIcon, InboxIcon, RepeatIcon, XIcon } from "@/components/icons";
 import { getErrorMessage } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
-import { PAGE_SIZE } from "@/lib/pagination";
+import { useKeptData, usePage } from "@/lib/usePage";
 
 type IncomingFilter = "all" | "pending" | "approved" | "history";
 
@@ -27,16 +27,17 @@ export default function IncomingRequestsPage() {
 
 function IncomingRequestsContent() {
   const [filter, setFilter] = useState<IncomingFilter>("all");
+  const { page, setPage, anchorRef } = usePage();
   const counts = useQuery(api.borrowRequests.incomingCounts);
-  const {
-    results: requests,
-    status,
-    loadMore,
-  } = usePaginatedQuery(
-    api.borrowRequests.listIncoming,
-    filter === "all" ? {} : { filter },
-    { initialNumItems: PAGE_SIZE.incomingRequests },
-  );
+  const queryArgs = filter === "all" ? { page } : { filter, page };
+  const { data, isStale } = useKeptData(useQuery(api.borrowRequests.listIncoming, queryArgs));
+
+  function selectFilter(next: IncomingFilter) {
+    setFilter(next);
+    setPage(1);
+  }
+
+  const staleClass = isStale ? "opacity-60" : "opacity-100";
 
   return (
     <div>
@@ -65,7 +66,7 @@ function IncomingRequestsContent() {
           }
         />
       ) : (
-        <>
+        <div ref={anchorRef} className="scroll-mt-24">
           <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Filter incoming requests">
             {(
               [
@@ -79,7 +80,7 @@ function IncomingRequestsContent() {
                 key={value}
                 type="button"
                 aria-pressed={filter === value}
-                onClick={() => setFilter(value)}
+                onClick={() => selectFilter(value)}
                 className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors ${
                   filter === value
                     ? "border-brand bg-brand text-white"
@@ -98,39 +99,42 @@ function IncomingRequestsContent() {
             ))}
           </div>
 
-          {status === "LoadingFirstPage" ? (
+          {data === undefined ? (
             <RequestListSkeleton />
-          ) : requests.length === 0 ? (
+          ) : data.items.length === 0 ? (
             <EmptyState
               icon={<InboxIcon className="h-6 w-6" />}
               illustration="request-inbox"
               title="Nothing here right now"
               description="No requests match this filter. Try another tab to see the rest of your incoming requests."
               action={
-                <Button variant="secondary" size="sm" onClick={() => setFilter("all")}>
+                <Button variant="secondary" size="sm" onClick={() => selectFilter("all")}>
                   Show all requests
                 </Button>
               }
             />
           ) : (
-            <ul className="space-y-4" data-testid="incoming-requests-list">
-              {requests.map((request) => (
-                <li key={request._id}>
-                  <IncomingRequestCard
-                    request={request}
-                    borrowerName={request.borrowerName}
-                    borrowerTrusted={request.borrowerTrusted}
-                  />
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul
+                key={`${filter}-${data.page}`}
+                className={`space-y-4 animate-fade-up transition-opacity ${staleClass}`}
+                data-testid="incoming-requests-list"
+                aria-busy={isStale || undefined}
+              >
+                {data.items.map((request) => (
+                  <li key={request._id}>
+                    <IncomingRequestCard
+                      request={request}
+                      borrowerName={request.borrowerName}
+                      borrowerTrusted={request.borrowerTrusted}
+                    />
+                  </li>
+                ))}
+              </ul>
+              <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />
+            </>
           )}
-          <LoadMore
-            status={status}
-            onLoadMore={() => loadMore(PAGE_SIZE.incomingRequests)}
-            label="Load more requests"
-          />
-        </>
+        </div>
       )}
     </div>
   );

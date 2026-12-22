@@ -8,7 +8,7 @@ import {
   type SVGProps,
 } from "react";
 import Link from "next/link";
-import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { categoryLabel, conditionLabel } from "@shared/categories";
@@ -16,7 +16,7 @@ import { AvailabilityBadge, Avatar, RequestStatusBadge, RoleBadge, TrustedBadge,
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState, ErrorBoundary, PageHeader, Skeleton } from "@/components/ui/States";
-import { LoadMore } from "@/components/ui/LoadMore";
+import { Pagination } from "@/components/ui/Pagination";
 import { useToast } from "@/components/ui/Toast";
 import { DeleteToolModal, type RemovableTool } from "@/components/tools/DeleteToolModal";
 import { CategoryIcon } from "@/components/CategoryIcon";
@@ -33,7 +33,7 @@ import {
   ZapIcon,
 } from "@/components/icons";
 import { getErrorMessage } from "@/lib/errors";
-import { PAGE_SIZE } from "@/lib/pagination";
+import { useKeptData, usePage } from "@/lib/usePage";
 import {
   EVENT_TYPE_LABEL,
   REQUEST_STATUS_LABEL,
@@ -170,27 +170,27 @@ function AdminConsole() {
 
 function LoansPanel() {
   const [statusFilter, setStatusFilter] = useState<RequestStatus | "all">("all");
+  const { page, setPage, anchorRef } = usePage();
   const counts = useQuery(api.borrowRequests.loanStatusCounts);
-  const {
-    results: loans,
-    status,
-    loadMore,
-  } = usePaginatedQuery(
-    api.borrowRequests.listAllLoans,
-    statusFilter === "all" ? {} : { status: statusFilter },
-    { initialNumItems: PAGE_SIZE.adminLoans },
-  );
+  const queryArgs = statusFilter === "all" ? { page } : { status: statusFilter, page };
+  const { data, isStale } = useKeptData(useQuery(api.borrowRequests.listAllLoans, queryArgs));
   const filters: Array<RequestStatus | "all"> = ["all", "pending", "approved", "declined", "returned"];
+  const staleClass = isStale ? "opacity-60" : "opacity-100";
+
+  function selectStatus(next: RequestStatus | "all") {
+    setStatusFilter(next);
+    setPage(1);
+  }
 
   return (
-    <div>
+    <div ref={anchorRef} className="scroll-mt-24">
       <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter loans by status">
         {filters.map((value) => (
           <button
             key={value}
             type="button"
             aria-pressed={statusFilter === value}
-            onClick={() => setStatusFilter(value)}
+            onClick={() => selectStatus(value)}
             className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
               statusFilter === value
                 ? "border-brand bg-brand text-white"
@@ -203,7 +203,7 @@ function LoansPanel() {
         ))}
       </div>
 
-      {status === "LoadingFirstPage" ? (
+      {data === undefined ? (
         <Skeleton className="h-72 w-full rounded-2xl" />
       ) : counts && counts.all === 0 ? (
         <EmptyState
@@ -212,7 +212,7 @@ function LoansPanel() {
           title="No loans yet"
           description="Borrow requests will appear here as soon as neighbours start lending."
         />
-      ) : loans.length === 0 ? (
+      ) : data.items.length === 0 ? (
         <EmptyState
           icon={<ListIcon className="h-6 w-6" />}
           title={`No ${statusFilter === "all" ? "" : REQUEST_STATUS_LABEL[statusFilter].toLowerCase()} loans`}
@@ -220,7 +220,11 @@ function LoansPanel() {
         />
       ) : (
         <>
-          <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm">
+          <div
+            key={data.page}
+            className={`overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm animate-fade-up transition-opacity ${staleClass}`}
+            aria-busy={isStale || undefined}
+          >
             <table className="w-full min-w-[820px] text-left text-sm" data-testid="admin-loans-table">
               <caption className="sr-only">All borrow requests on LendLoop</caption>
               <thead className="border-b border-line bg-paper/70 text-xs uppercase tracking-[0.08em] text-muted">
@@ -234,7 +238,7 @@ function LoansPanel() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {loans.map((loan) => (
+                {data.items.map((loan) => (
                   <tr key={loan._id} className="align-top">
                     <td className="px-4 py-3.5">
                       <div className="font-medium text-ink">{loan.toolName}</div>
@@ -261,11 +265,7 @@ function LoansPanel() {
               </tbody>
             </table>
           </div>
-          <LoadMore
-            status={status}
-            onLoadMore={() => loadMore(PAGE_SIZE.adminLoans)}
-            label="Load more loans"
-          />
+          <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />
         </>
       )}
     </div>
@@ -273,20 +273,19 @@ function LoansPanel() {
 }
 
 function ListingsPanel() {
-  const {
-    results: tools,
-    status,
-    loadMore,
-  } = usePaginatedQuery(api.tools.listAll, {}, { initialNumItems: PAGE_SIZE.adminListings });
+  const { page, setPage, anchorRef } = usePage();
+  const { data, isStale } = useKeptData(useQuery(api.tools.listAll, { page }));
   const [deleting, setDeleting] = useState<RemovableTool | null>(null);
 
-  if (status === "LoadingFirstPage") {
+  if (data === undefined) {
     return <Skeleton className="h-72 w-full rounded-2xl" />;
   }
 
+  const staleClass = isStale ? "opacity-60" : "opacity-100";
+
   return (
-    <div>
-      {tools.length === 0 ? (
+    <div ref={anchorRef} className="scroll-mt-24">
+      {data.items.length === 0 ? (
         <EmptyState
           icon={<WrenchIcon className="h-6 w-6" />}
           illustration="admin-workbench"
@@ -295,8 +294,13 @@ function ListingsPanel() {
         />
       ) : (
         <>
-          <ul className="space-y-3" data-testid="admin-listings-list">
-            {tools.map((tool) => (
+          <ul
+            key={data.page}
+            className={`space-y-3 animate-fade-up transition-opacity ${staleClass}`}
+            data-testid="admin-listings-list"
+            aria-busy={isStale || undefined}
+          >
+            {data.items.map((tool) => (
               <li key={tool._id}>
               <article className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-start gap-3.5">
@@ -345,11 +349,7 @@ function ListingsPanel() {
             </li>
           ))}
           </ul>
-          <LoadMore
-            status={status}
-            onLoadMore={() => loadMore(PAGE_SIZE.adminListings)}
-            label="Load more listings"
-          />
+          <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />
         </>
       )}
       <DeleteToolModal tool={deleting} onClose={() => setDeleting(null)} />
@@ -359,19 +359,22 @@ function ListingsPanel() {
 
 function MembersPanel() {
   const me = useQuery(api.users.current);
-  const {
-    results: users,
-    status,
-    loadMore,
-  } = usePaginatedQuery(api.users.listForAdmin, {}, { initialNumItems: PAGE_SIZE.adminMembers });
+  const { page, setPage, anchorRef } = usePage();
+  const { data, isStale } = useKeptData(useQuery(api.users.listForAdmin, { page }));
 
-  if (status === "LoadingFirstPage" || me === undefined) {
+  if (data === undefined || me === undefined) {
     return <Skeleton className="h-72 w-full rounded-2xl" />;
   }
 
+  const staleClass = isStale ? "opacity-60" : "opacity-100";
+
   return (
-    <div>
-      <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm">
+    <div ref={anchorRef} className="scroll-mt-24">
+      <div
+        key={data.page}
+        className={`overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm animate-fade-up transition-opacity ${staleClass}`}
+        aria-busy={isStale || undefined}
+      >
         <table className="w-full min-w-[680px] text-left text-sm" data-testid="admin-members-table">
           <caption className="sr-only">LendLoop members and their roles</caption>
           <thead className="border-b border-line bg-paper/70 text-xs uppercase tracking-[0.08em] text-muted">
@@ -383,17 +386,13 @@ function MembersPanel() {
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {users.map((member) => (
+            {data.items.map((member) => (
               <MemberRow key={member._id} member={member} isSelf={member._id === me?._id} />
             ))}
           </tbody>
         </table>
       </div>
-      <LoadMore
-        status={status}
-        onLoadMore={() => loadMore(PAGE_SIZE.adminMembers)}
-        label="Load more members"
-      />
+      <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />
     </div>
   );
 }
@@ -477,19 +476,19 @@ function MemberRow({
 
 function AutomationPanel() {
   const [onlyAttention, setOnlyAttention] = useState(false);
+  const { page, setPage, anchorRef } = usePage();
   const counts = useQuery(api.automation.countsForAdmin);
-  const {
-    results: events,
-    status,
-    loadMore,
-  } = usePaginatedQuery(
-    api.automation.listForAdmin,
-    onlyAttention ? { onlyAttention: true } : {},
-    { initialNumItems: PAGE_SIZE.adminEvents },
-  );
+  const queryArgs = onlyAttention ? { onlyAttention: true, page } : { page };
+  const { data, isStale } = useKeptData(useQuery(api.automation.listForAdmin, queryArgs));
+  const staleClass = isStale ? "opacity-60" : "opacity-100";
+
+  function selectAttention(next: boolean) {
+    setOnlyAttention(next);
+    setPage(1);
+  }
 
   return (
-    <div>
+    <div ref={anchorRef} className="scroll-mt-24">
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
         <SummaryCard label="Sent" value={counts?.sent ?? 0} tone="green" icon={<CheckIcon className="h-4 w-4" />} />
         <SummaryCard label="Pending / retrying" value={counts?.pending ?? 0} tone="amber" icon={<ClockIcon className="h-4 w-4" />} />
@@ -502,18 +501,18 @@ function AutomationPanel() {
           daily in n8n and write back idempotently. Workflow failures reported by n8n land here too.
         </p>
         <div className="flex shrink-0 gap-2" role="group" aria-label="Filter automation events">
-          <Button variant={onlyAttention ? "secondary" : "primary"} size="sm" onClick={() => setOnlyAttention(false)} aria-pressed={!onlyAttention}>
+          <Button variant={onlyAttention ? "secondary" : "primary"} size="sm" onClick={() => selectAttention(false)} aria-pressed={!onlyAttention}>
             All events
           </Button>
-          <Button variant={onlyAttention ? "primary" : "secondary"} size="sm" onClick={() => setOnlyAttention(true)} aria-pressed={onlyAttention}>
+          <Button variant={onlyAttention ? "primary" : "secondary"} size="sm" onClick={() => selectAttention(true)} aria-pressed={onlyAttention}>
             Needs attention
           </Button>
         </div>
       </div>
 
-      {status === "LoadingFirstPage" ? (
+      {data === undefined ? (
         <Skeleton className="h-72 w-full rounded-2xl" />
-      ) : events.length === 0 ? (
+      ) : data.items.length === 0 ? (
         <EmptyState
           icon={onlyAttention ? <CheckIcon className="h-6 w-6" /> : <ZapIcon className="h-6 w-6" />}
           illustration={onlyAttention ? "step-return" : "request-inbox"}
@@ -526,8 +525,13 @@ function AutomationPanel() {
         />
       ) : (
         <>
-          <ul className="space-y-3" data-testid="automation-events-list">
-            {events.map((event) => {
+          <ul
+            key={`${onlyAttention}-${data.page}`}
+            className={`space-y-3 animate-fade-up transition-opacity ${staleClass}`}
+            data-testid="automation-events-list"
+            aria-busy={isStale || undefined}
+          >
+            {data.items.map((event) => {
             const tone =
               event.status === "sent" ? "text-brand bg-brand-soft" : event.status === "failed" ? "text-danger bg-danger-soft" : "text-sun bg-sun-soft";
             const StatusIcon = event.status === "sent" ? CheckIcon : event.status === "failed" ? AlertIcon : ClockIcon;
@@ -581,11 +585,7 @@ function AutomationPanel() {
             );
             })}
           </ul>
-          <LoadMore
-            status={status}
-            onLoadMore={() => loadMore(PAGE_SIZE.adminEvents)}
-            label="Load more events"
-          />
+          <Pagination page={data.page} totalPages={data.totalPages} onPageChange={setPage} />
         </>
       )}
     </div>

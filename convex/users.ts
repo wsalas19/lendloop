@@ -1,8 +1,8 @@
 import { mutation, query } from "./_generated/server";
-import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { requireAdmin, requireIdentity } from "./lib/auth";
 import { appError } from "./lib/errors";
+import { PAGE_SIZES, paginateArray } from "./lib/pagination";
 import { roleForEmail } from "./lib/policy";
 
 const nameMax = 80;
@@ -102,13 +102,14 @@ export const current = query({
 });
 
 export const listForAdmin = query({
-  args: { paginationOpts: paginationOptsValidator },
+  args: { page: v.optional(v.number()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    const result = await ctx.db.query("users").order("desc").paginate(args.paginationOpts);
+    const users = await ctx.db.query("users").order("desc").collect();
+    const page = paginateArray(users, args.page, PAGE_SIZES.adminMembers);
     return {
-      ...result,
-      page: result.page.map((user) => ({
+      ...page,
+      items: page.items.map((user) => ({
         _id: user._id,
         name: user.name,
         email: user.email,

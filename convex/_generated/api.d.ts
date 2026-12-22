@@ -15,6 +15,7 @@ import type * as lib_auth from "../lib/auth.js";
 import type * as lib_dates from "../lib/dates.js";
 import type * as lib_errors from "../lib/errors.js";
 import type * as lib_outbox from "../lib/outbox.js";
+import type * as lib_pagination from "../lib/pagination.js";
 import type * as lib_policy from "../lib/policy.js";
 import type * as lib_projections from "../lib/projections.js";
 import type * as lib_requestLifecycle from "../lib/requestLifecycle.js";
@@ -37,6 +38,7 @@ declare const fullApi: ApiFromModules<{
   "lib/dates": typeof lib_dates;
   "lib/errors": typeof lib_errors;
   "lib/outbox": typeof lib_outbox;
+  "lib/pagination": typeof lib_pagination;
   "lib/policy": typeof lib_policy;
   "lib/projections": typeof lib_projections;
   "lib/requestLifecycle": typeof lib_requestLifecycle;

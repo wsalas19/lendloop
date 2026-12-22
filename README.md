@@ -24,8 +24,9 @@ Built with **Next.js (App Router) · TypeScript · Clerk · Convex · n8n · Tai
   reminder job that writes results back idempotently, and an error-handler workflow that reports
   failures to the admin inbox and the admin console. Emails are captured locally in Mailpit.
 - **Pagination everywhere:** every list (public board, browse, listings, requests, incoming, admin
-  loans / listings / members / automation) is server-paginated with “Load more”; filters and
-  tab/chip counts are computed by the backend, not by loading whole tables.
+  loans / listings / members / automation) is paged server-side and ends in numbered controls
+  (Prev · 1 2 3 … N · Next) that swap a full page of items in place; filters and tab/chip counts are
+  computed by the backend, not by loading whole tables.
 
 ## Screenshots
 
@@ -129,7 +130,7 @@ Full permission matrix and security notes: [`docs/security.md`](docs/security.md
 ```bash
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm run test:unit   # 41 unit tests (Vitest)
+npm run test:unit   # 50 unit tests (Vitest)
 npm run build       # next build
 npm run test:e2e    # 17 Playwright tests against the real local stack
 ```

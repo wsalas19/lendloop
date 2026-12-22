@@ -16,7 +16,7 @@ npm run test:e2e    # playwright test — tests/e2e (needs the local stack runni
 | --- | --- |
 | `npm run typecheck` | ✅ passed |
 | `npm run lint` | ✅ passed (0 errors, 0 warnings) |
-| `npm run test:unit` | ✅ **41 / 41** passed (2 files) |
+| `npm run test:unit` | ✅ **50 / 50** passed (3 files) |
 | `npm run build` | ✅ passed — Next.js 16.5.3, static public page + dynamic dashboard routes |
 | Playwright `tests/e2e/automation.spec.ts` | ✅ **5 / 5** passed (≈ 1 min) |
 | Playwright `tests/e2e/lendloop.spec.ts` | ✅ **12 / 12** passed (≈ 1 min) — 17 e2e tests total |
@@ -52,6 +52,16 @@ cloudflared quick tunnels, localhost.run and Serveo proved unstable; see
 - Date ranges and overlaps (inclusive boundaries, adjacency, containment), `validateLoanRange`
   (reversed, invalid calendar dates, past start, 90-day limit, max accepted, 91 rejected),
   reminder-key build/parse/run-date window, tool input validation, error sanitization.
+
+`tests/unit/pagination.test.ts`
+
+- `paginateArray`: page slices and totals, exact multiples without an empty trailing page, clamping
+  of out-of-range / non-integer / NaN / infinite / missing page numbers, empty list as page 1 of 1,
+  rejection of invalid page sizes, and full coverage (every item once) for every configured page
+  size.
+- `buildPageItems` (the numbered footer window): all pages up to seven, ellipsis collapsing around
+  the current page, and a sweep over 8–30 pages asserting no duplicates, no adjacent ellipses,
+  first/last page always present and the current page always included.
 
 ## Playwright e2e
 
@@ -125,11 +135,13 @@ overdue loan, clears Mailpit, signs in through the real Clerk UI (reusing cached
 11. Sign out: a signed-in session clicks the visible **Sign out** button in the sidebar, lands back
     on the public landing page with the Clerk CTA visible, and can no longer open `/dashboard`
     (redirected to `/sign-in`).
-12. Pagination: after adding eight more tools as the owner, the public board shows 6 cards with a
-    “Load more tools” button, then 9 cards and no button; authenticated browse shows 9 of 10 active
-    tools then loads the tenth; the Garden category filter returns its 8 tools in one page from
-    the server, and chip counts (“All 10”, “Garden 8”) come from the dedicated counts query. No
-    owner PII appears even after loading every page.
+12. Numbered pagination: after adding eight more tools as the owner, the public board shows 6 cards
+    and a `Prev · 1 2 · Next` footer (Prev disabled, Page 1 current); clicking Page 2 swaps in 3
+    completely different cards, disables Next and marks Page 2 current, and going back to Page 1
+    restores the first 6. Authenticated browse shows 9 of 10 active tools, then Next loads the
+    tenth with the list scrolled back into view; filtering to Garden resets to page 1 with its 8
+    tools in one page and hides the footer, and chip counts (“All 10”, “Garden 8”) come from the
+    dedicated counts query. No owner PII appears on either public page.
 
 **Manual checks also covered by the suite**: invalid/tampered/stale HMAC → 401 (both directions),
 overdue idempotency across two runs, failure triggers the Error Handler, real captured emails in

@@ -1,6 +1,5 @@
 import { internalAction, internalMutation, internalQuery, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
-import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -12,6 +11,7 @@ import {
 } from "./lib/dates";
 import { appError } from "./lib/errors";
 import { requireAdmin } from "./lib/auth";
+import { PAGE_SIZES, paginateArray } from "./lib/pagination";
 import { clampString, sanitizeErrorMessage } from "./lib/validation";
 import { canonicalJson, computeSignature } from "../shared/signing";
 import { isToolCategory, type ToolCategory } from "../shared/categories";
@@ -350,25 +350,22 @@ async function toolNameForRequest(ctx: QueryCtx, requestId?: Id<"borrowRequests"
 export const listForAdmin = query({
   args: {
     onlyAttention: v.optional(v.boolean()),
-    paginationOpts: paginationOptsValidator,
+    page: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    const result = args.onlyAttention
-      ? await ctx.db
-          .query("automationEvents")
-          .withIndex("by_createdAt")
-          .order("desc")
-          .filter((q) => q.neq(q.field("status"), "sent"))
-          .paginate(args.paginationOpts)
-      : await ctx.db
-          .query("automationEvents")
-          .withIndex("by_createdAt")
-          .order("desc")
-          .paginate(args.paginationOpts);
+    const all = await ctx.db
+      .query("automationEvents")
+      .withIndex("by_createdAt")
+      .order("desc")
+      .collect();
+    const filtered = args.onlyAttention
+      ? all.filter((event) => event.status !== "sent")
+      : all;
 
-    const page = await Promise.all(
-      result.page.map(async (event: Doc<"automationEvents">) => {
+    const page = paginateArray(filtered, args.page, PAGE_SIZES.adminEvents);
+    const items = await Promise.all(
+      page.items.map(async (event: Doc<"automationEvents">) => {
         const toolName = await toolNameForRequest(ctx, event.requestId);
         return {
           _id: event._id,
@@ -386,7 +383,7 @@ export const listForAdmin = query({
         };
       }),
     );
-    return { ...result, page };
+    return { ...page, items };
   },
 });
 

@@ -6,7 +6,6 @@ import { canonicalJson } from "../../shared/signing";
 import {
   BASE_URL,
   CONVEX_SITE_URL,
-  FIRST_PAGE,
   MAILPIT_URL,
   ROOT,
   account,
@@ -365,9 +364,9 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     expect(response.headers.get("location") ?? "").toMatch(/sign-in|clerk/i);
 
     const anon = unauthenticatedConvexClient();
-    await expectConvexError(anon.query("tools:listAll", { paginationOpts: FIRST_PAGE }), "UNAUTHENTICATED");
-    await expectConvexError(anon.query("borrowRequests:listMineAsBorrower", { paginationOpts: FIRST_PAGE }), "UNAUTHENTICATED");
-    await expectConvexError(anon.query("borrowRequests:listIncoming", { paginationOpts: FIRST_PAGE }), "UNAUTHENTICATED");
+    await expectConvexError(anon.query("tools:listAll", {}), "UNAUTHENTICATED");
+    await expectConvexError(anon.query("borrowRequests:listMineAsBorrower", {}), "UNAUTHENTICATED");
+    await expectConvexError(anon.query("borrowRequests:listIncoming", {}), "UNAUTHENTICATED");
     // users.current is the one tolerant query: it returns null for signed-out visitors so the landing page can boot.
     await expect(anon.query("users:current")).resolves.toBeNull();
     await expectConvexError(
@@ -429,9 +428,9 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     expect(borrowerProfile).toMatchObject({ role: "user", email: BORROWER.email });
 
     // Admin-only queries and mutations reject normal users.
-    await expectConvexError(borrowerClient.query("borrowRequests:listAllLoans", { paginationOpts: FIRST_PAGE }), "FORBIDDEN");
-    await expectConvexError(borrowerClient.query("users:listForAdmin", { paginationOpts: FIRST_PAGE }), "FORBIDDEN");
-    await expectConvexError(borrowerClient.query("automation:listForAdmin", { paginationOpts: FIRST_PAGE }), "FORBIDDEN");
+    await expectConvexError(borrowerClient.query("borrowRequests:listAllLoans", {}), "FORBIDDEN");
+    await expectConvexError(borrowerClient.query("users:listForAdmin", {}), "FORBIDDEN");
+    await expectConvexError(borrowerClient.query("automation:listForAdmin", {}), "FORBIDDEN");
     await expectConvexError(
       borrowerClient.mutation("users:setTrustedLender", { userId: borrowerUserId, trustedLender: true }),
       "FORBIDDEN",
@@ -886,7 +885,7 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     await context.close();
   });
 
-  test("12 · long lists paginate server-side with Load more", async () => {
+  test("12 · long lists paginate server-side with numbered pages", async () => {
     // Create eight extra tools as the owner (active tools become: drill + 8 garden tools + the
     // seeded tent = 10; the chair was removed in step 9 and no longer appears in any list).
     for (let index = 1; index <= 8; index += 1) {
@@ -898,42 +897,99 @@ test.describe("LendLoop neighbourhood lending journey", () => {
       });
     }
 
-    // Public board: first page holds 6 available tools; Load more reveals the remaining 3.
+    // Public board: 9 available tools over 2 pages of 6 → 6 cards, then 3 different cards.
     const publicContext = await browser.newContext({ viewport: { width: 1366, height: 900 } });
     const publicPage = await publicContext.newPage();
     await publicPage.goto("/", { waitUntil: "domcontentloaded" });
-    await expect(publicPage.getByTestId("public-tool-count")).toHaveText("9 tools available");
-    await expect(publicPage.getByTestId("public-tool-card")).toHaveCount(6);
-    const publicLoadMore = publicPage.getByRole("button", { name: "Load more tools" });
-    await expect(publicLoadMore).toBeVisible();
-    await publicLoadMore.click();
-    await expect(publicPage.getByTestId("public-tool-card")).toHaveCount(9);
-    await expect(publicLoadMore).toHaveCount(0);
-    // Still no owner PII after loading every page.
+    const publicCount = publicPage.getByTestId("public-tool-count");
+    const publicCards = publicPage.getByTestId("public-tool-card");
+    await expect(publicCount).toHaveText("9 tools available");
+    await expect(publicCards).toHaveCount(6);
+
+    const publicNav = publicPage.getByRole("navigation", { name: "Pagination" });
+    const publicPrev = publicNav.getByRole("button", { name: "Previous page" });
+    const publicNext = publicNav.getByRole("button", { name: "Next page" });
+    await expect(publicNav).toBeVisible();
+    await expect(publicPrev).toBeDisabled();
+    await expect(publicNext).toBeEnabled();
+    await expect(publicNav.getByRole("button", { name: "Page 1" })).toHaveAttribute("aria-current", "page");
+    await expect(publicNav.getByRole("button", { name: "Page 2" })).not.toHaveAttribute("aria-current", "page");
+
+    const publicPageOne = await publicCards.locator("h3").allInnerTexts();
+    expect(publicPageOne).toHaveLength(6);
+
+    await publicNav.getByRole("button", { name: "Page 2" }).click();
+    await expect(publicCards).toHaveCount(3);
+    const publicPageTwo = await publicCards.locator("h3").allInnerTexts();
+    expect(publicPageTwo).toHaveLength(3);
+    for (const name of publicPageTwo) {
+      expect(publicPageOne).not.toContain(name);
+    }
+    expect(new Set([...publicPageOne, ...publicPageTwo]).size).toBe(9);
+    await expect(publicCount).toHaveText("9 tools available");
+    await expect(publicNav.getByRole("button", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
+    await expect(publicNext).toBeDisabled();
+    await expect(publicPrev).toBeEnabled();
+
+    // Still no owner PII or descriptions after visiting every page.
     const publicText = await publicPage.locator("body").innerText();
     for (const forbidden of ["@example.com", "Olivia", "Sage Seed", "Pagination test tool"]) {
       expect(publicText).not.toContain(forbidden);
     }
+
+    await publicNav.getByRole("button", { name: "Page 1" }).click();
+    await expect(publicCards).toHaveCount(6);
+    await expect(publicPrev).toBeDisabled();
     await publicContext.close();
 
-    // Authenticated browse: page size is 9 of 10 active tools, then Load more shows the last one.
+    // Authenticated browse: 10 active tools over 2 pages of 9 → 9 cards, then the last 1.
     await ownerPage.goto("/dashboard", { waitUntil: "domcontentloaded" });
-    await expect(ownerPage.getByTestId("tool-card")).toHaveCount(9);
-    const browseLoadMore = ownerPage.getByRole("button", { name: "Load more tools" });
-    await expect(browseLoadMore).toBeVisible();
-    await browseLoadMore.click();
-    await expect(ownerPage.getByTestId("tool-card")).toHaveCount(10);
-    await expect(browseLoadMore).toHaveCount(0);
+    const browseCards = ownerPage.getByTestId("tool-card");
+    const browseNav = ownerPage.getByRole("navigation", { name: "Pagination" });
+    const browsePrev = browseNav.getByRole("button", { name: "Previous page" });
+    const browseNext = browseNav.getByRole("button", { name: "Next page" });
+    await expect(browseCards).toHaveCount(9);
+    await expect(browseNav).toBeVisible();
+    await expect(browsePrev).toBeDisabled();
+    await expect(browseNext).toBeEnabled();
+    const browsePageOne = await browseCards.locator("h3").allInnerTexts();
+    expect(browsePageOne).toHaveLength(9);
 
-    // Server-side category filter: the 8 garden tools fit in one page and chip counts come from
-    // the dedicated counts query (not from the loaded pages).
+    await browseNext.click();
+    await expect(browseCards).toHaveCount(1);
+    const browsePageTwo = await browseCards.locator("h3").allInnerTexts();
+    expect(browsePageOne).not.toContain(browsePageTwo[0]);
+    await expect(browseNext).toBeDisabled();
+    await expect(browsePrev).toBeEnabled();
+    await expect(browseNav.getByRole("button", { name: "Page 2" })).toHaveAttribute("aria-current", "page");
+    await expect(browseNav.getByRole("button", { name: "Page 1" })).not.toHaveAttribute("aria-current", "page");
+    // Changing pages keeps the reader looking at the list, not stranded at the footer.
+    await expect
+      .poll(async () =>
+        ownerPage.evaluate(() => {
+          const anchor = document.querySelector('[data-testid="list-anchor"]');
+          if (!anchor) return false;
+          const rect = anchor.getBoundingClientRect();
+          return rect.top >= 0 && rect.top < window.innerHeight * 0.5;
+        }),
+      )
+      .toBe(true);
+
+    await browsePrev.click();
+    await expect(browseCards).toHaveCount(9);
+    await expect(browsePrev).toBeDisabled();
+
+    // Filtering resets to page 1: the 8 garden tools fit one server-side page of 9, so the
+    // numbered footer disappears and the chip counts come from the dedicated counts query.
+    await browseNext.click();
+    await expect(browseCards).toHaveCount(1);
     const gardenChip = ownerPage.getByRole("button", { name: /^Garden/ });
     await expect(gardenChip).toContainText("8");
     await expect(ownerPage.getByRole("button", { name: /^All/ })).toContainText("10");
     await gardenChip.click();
-    await expect(ownerPage.getByTestId("tool-card")).toHaveCount(8);
-    await expect(ownerPage.getByRole("button", { name: "Load more tools" })).toHaveCount(0);
-    for (const card of await ownerPage.getByTestId("tool-card").all()) {
+    await expect(browseCards).toHaveCount(8);
+    await expect(browseNav).toHaveCount(0);
+    for (const card of await browseCards.all()) {
       await expect(card).toContainText("Garden");
     }
   });

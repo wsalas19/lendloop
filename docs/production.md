@@ -44,8 +44,10 @@
   while pending, richer trust signals (completed-loan counts, reviews), image uploads via Convex
   file storage, timezone-aware “today” for overdue calculations, full-text search for large boards,
   accessibility audit with screen readers.
-- **Scaling**: server-side pagination is already in place for every list (`usePaginatedQuery` +
-  `.paginate()`); beyond that, move heavy read models to denormalized aggregates/triggers, add
+- **Scaling**: server-side numbered pagination is already in place for every list
+  (`paginateArray()` + `<Pagination />`); pages currently slice in memory after indexed reads, so
+  for very large tables move to cursor pagination, precomputed page indexes, or precomputed public
+  board availability; beyond that, move heavy read models to denormalized aggregates/triggers, add
   search indexes, cache public listings, deploy Next.js on Vercel/Cloudflare with a Convex
   production deployment and separate Clerk production instance, and load-test the notification
   path.
