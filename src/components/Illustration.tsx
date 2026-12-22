@@ -12,8 +12,8 @@ export function Illustration({
   name,
   alt = "",
   fallback = null,
-  className = "object-cover",
-  sizes = "(max-width: 768px) 90vw, 440px",
+  className = "object-contain",
+  sizes = "(max-width: 768px) 90vw, 520px",
   priority = false,
 }: {
   name: string;

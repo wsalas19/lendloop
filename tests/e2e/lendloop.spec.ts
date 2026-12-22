@@ -47,7 +47,6 @@ function as<T>(value: unknown): T {
 }
 
 interface PublicTool {
-  _id: string;
   name: string;
   category: string;
 }
@@ -301,14 +300,14 @@ test.describe("LendLoop neighbourhood lending journey", () => {
 
     await takeScreenshot(publicPage, "01-public-landing.png", { fullPage: true });
 
-    // The public Convex query itself projects only _id, name and category.
+    // The public Convex query projects ONLY name and category — no document ids or owner fields.
     const projected = as<PublicTool[]>(await unauthenticatedConvexClient().query("tools:listPublic"));
     expect(projected.map((tool) => tool.name).sort()).toEqual([CHAIR, DRILL].sort());
     for (const tool of projected) {
-      expect(Object.keys(tool).sort()).toEqual(["_id", "category", "name"]);
+      expect(Object.keys(tool).sort()).toEqual(["category", "name"]);
     }
     const rawProjection = JSON.stringify(projected);
-    for (const forbidden of ["owner", "description", "condition", "email", "Olivia", "@"]) {
+    for (const forbidden of ["_id", "owner", "description", "condition", "email", "Olivia", "@"]) {
       expect(rawProjection.toLowerCase()).not.toContain(forbidden.toLowerCase());
     }
 
@@ -317,6 +316,25 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     await publicPage.waitForURL(/\/sign-in/, { timeout: 30_000 });
     await expect(publicPage.locator('input[name="identifier"]')).toBeVisible({ timeout: 30_000 });
     await expect(publicPage.getByText("LendLoop").first()).toBeVisible();
+
+    // The single Clerk card must be horizontally centred in the viewport (no left/right drift).
+    const cardOffset = async () =>
+      publicPage.evaluate(() => {
+        const card = document.querySelector(".cl-card");
+        if (!card) return null;
+        const rect = card.getBoundingClientRect();
+        return rect.left + rect.width / 2 - document.documentElement.clientWidth / 2;
+      });
+    const signInOffset = await cardOffset();
+    expect(signInOffset, "Clerk sign-in card should be centred").not.toBeNull();
+    expect(Math.abs(signInOffset ?? 99)).toBeLessThanOrEqual(1.5);
+
+    // Sign-up shares the same centred single-card layout.
+    await publicPage.goto("/sign-up", { waitUntil: "domcontentloaded" });
+    await publicPage.locator(".cl-card").waitFor({ timeout: 30_000 });
+    const signUpOffset = await cardOffset();
+    expect(signUpOffset, "Clerk sign-up card should be centred").not.toBeNull();
+    expect(Math.abs(signUpOffset ?? 99)).toBeLessThanOrEqual(1.5);
     await publicContext.close();
 
     // Mobile layout of the public page.

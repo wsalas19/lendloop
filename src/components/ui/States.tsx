@@ -65,8 +65,8 @@ export function EmptyState({
       }`}
     >
       {illustrationName ? (
-        <div className="relative mb-5 h-40 w-40 overflow-hidden rounded-3xl bg-paper shadow-sm ring-1 ring-line/70">
-          <Illustration name={illustrationName} sizes="160px" className="object-cover" />
+        <div className="relative mb-4 h-48 w-48">
+          <Illustration name={illustrationName} sizes="192px" />
         </div>
       ) : icon ? (
         <div

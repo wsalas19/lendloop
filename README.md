@@ -72,7 +72,7 @@ All screenshots are captured by the Playwright suite from the running app (`docs
 
 ### Public page
 - Brand, tagline and a polished responsive landing page that renders fully unauthenticated.
-- Live list of **available** tools from `api.tools.listPublic`, projected to `name` and `category` only (plus the opaque document id used as a React key). No owner names, emails, descriptions, conditions or owner ids.
+- Live list of **available** tools from `api.tools.listPublic`, projected to `name` and `category` **only** — no document ids, owner names/ids/emails, descriptions, conditions or counts leave the query.
 - “Sign in to lend or borrow” buttons wired to Clerk (`SignInButton` with forced redirect to `/dashboard`).
 
 ### Authenticated experience
@@ -213,10 +213,10 @@ The `automationEvents.by_idempotencyKey` index is the single uniqueness mechanis
 
 ### Illustrations
 
-The UI uses a set of eight hand-drawn ink spot illustrations generated with Google's Nano Banana (Gemini image model): ink linework with hatching, deep forest green `#0f6b4f` fills, small burnt-orange `#c2410c` accents, on the app's warm paper `#f6f4ef`. They are committed in `public/illustrations/` (1:1 JPEG, 1400×1400, ≈1.6 MB total) and registered in `src/lib/illustration-manifest.ts`.
+The UI uses a set of eight hand-drawn ink spot illustrations generated with Google's Nano Banana (Gemini image model): ink linework with hatching, deep forest green `#0f6b4f` fills, small burnt-orange `#c2410c` accents, and a **transparent background** (the paper cutout is removed, interior whites stay opaque). They are committed in `public/illustrations/` as PNGs (1400×1400, ≈7 MB total), registered in `src/lib/illustration-manifest.ts`, and rendered borderless directly on the page — large in the public hero, the “How it works” cards, the admin header and the auth/empty states.
 
 - **Prompt pack:** [`docs/illustrations-prompts.md`](docs/illustrations-prompts.md) — one style prefix plus eight subject prompts, palette table, output settings and placement map (kept for regenerating or adding artwork).
-- **Add or replace artwork:** save files to [`public/illustrations/`](public/illustrations/README.md) using the names below, then run `npm run illustrations:sync` to regenerate the manifest. `<Illustration />` renders each file and falls back to the previous icon / loop-card UI for any asset that is missing.
+- **Add or replace artwork:** save files to [`public/illustrations/`](public/illustrations/README.md) using the names below (transparent PNG/WebP preferred; the app places them without any frame or tile background), then run `npm run illustrations:sync` to regenerate the manifest. `<Illustration />` renders each file and falls back to the previous icon / loop-card UI for any asset that is missing.
 
 | Asset | Public page | Authenticated / admin |
 | --- | --- | --- |
@@ -277,9 +277,12 @@ npm install
    {
      "aud": "convex",
      "email": "{{user.primary_email_address}}",
-     "name": "{{user.full_name}}"
+     "name": "{{user.full_name}}",
+     "email_verified": "{{user.email_verified}}"
    }
    ```
+
+   `email_verified` is used by `users.ensureUser` so admin bootstrap only trusts verified emails.
 
 3. Put the keys and redirect settings in `.env.local` (see [Environment variables](#environment-variables)). `NEXT_PUBLIC_CLERK_SIGN_IN_FORCE_REDIRECT_URL=/dashboard` is included so the landing-page CTA always lands on the dashboard after sign-in.
 
@@ -435,7 +438,7 @@ Emails appear in Mailpit at <http://localhost:8025>; the reminder event appears 
 
 ### 10. Optional: replace or add spot illustrations
 
-The eight illustrations are already included in `public/illustrations/` (JPEG) and synced into the manifest. To regenerate or extend the set, use the prompt pack in [`docs/illustrations-prompts.md`](docs/illustrations-prompts.md), save the files into `public/illustrations/` with the listed base names, and run:
+The eight illustrations are already included in `public/illustrations/` (transparent-background PNGs) and synced into the manifest. To regenerate or extend the set, use the prompt pack in [`docs/illustrations-prompts.md`](docs/illustrations-prompts.md), save the files into `public/illustrations/` with the listed base names, and run:
 
 ```bash
 npm run illustrations:sync
@@ -483,7 +486,8 @@ Test-account passwords live only in `.local/test-accounts.json` (gitignored). `.
 - Every Convex query/mutation resolves the caller through `ctx.auth.getUserIdentity()` (verified Clerk JWT). `requireUser` looks up `users.by_clerkId`; `requireAdmin` checks `role === "admin"`; `requireOwner` guards owner-only mutations. No function accepts `role`, `ownerId`, `borrowerId` or `userId` from the client; Convex argument validators reject unexpected fields (tested).
 - `users.ensureUser` takes no arguments. It derives email, name and role from the verified token and `LENDLOOP_ADMIN_EMAILS`; there is no role-setter mutation or admin UI for roles.
 - Route protection is layered: `proxy.ts` (`clerkMiddleware`) redirects unauthenticated `/dashboard/*` requests early, the dashboard Server Component layout calls `await auth()` and redirects, the client renders behind `<Authenticated>`, and Convex independently rejects unauthenticated calls (`UNAUTHENTICATED`).
-- Public visibility is an explicit projection: `tools.listPublic` returns only `{ _id, name, category }` for tools without an approved loan. Owner ids/names/emails, descriptions and conditions never leave the query.
+- Public visibility is an explicit projection: `tools.listPublic` returns **only `{ name, category }`** for tools without an approved loan — no document ids, owner ids/names/emails, descriptions, conditions or counts.
+- Admin bootstrap checks both the allow-list and the verified email claim: `ensureUser` grants `admin` only when the verified Clerk email is in `LENDLOOP_ADMIN_EMAILS` and the JWT's `email_verified` claim is not `false` (the `convex` template includes `"email_verified": "{{user.email_verified}}"`).
 
 **Request signing (both directions)**
 
@@ -579,7 +583,7 @@ The final e2e run used the real Convex dev deployment, the Clerk dev instance wi
 `tests/e2e/lendloop.spec.ts` (11 serial steps)
 1. Signed-in identities and navigation reflect server-derived roles (only the admin sees the Admin link).
 2. Owner: empty state → validation errors on empty submit → create tool → edit condition/description → create second tool → screenshots.
-3. Public landing page unauthenticated: tagline, Clerk CTA → `/sign-in`, live list shows only the two available tools, hidden unavailable tent, no names/emails/descriptions/conditions anywhere on the page or in the raw `tools:listPublic` projection (`_id`, `category`, `name` only); desktop + mobile screenshots.
+3. Public landing page unauthenticated: tagline, Clerk CTA → `/sign-in`, live list shows only the two available tools, hidden unavailable tent, no names/emails/descriptions/conditions anywhere on the page or in the raw `tools:listPublic` projection (exactly `name` + `category`); the single Clerk card is measured to be horizontally centred on both sign-in and sign-up (±1.5 px); desktop + mobile screenshots.
 4. Unauthenticated `/dashboard` → redirect to sign-in with no dashboard markup; raw HTTP request returns a redirect; `tools:listAll`, `borrowRequests:listMineAsBorrower`, `listIncoming`, `tools:create`, `users:ensureUser` all reject `UNAUTHENTICATED`; `users:current` returns `null`.
 5. RBAC: borrower cannot edit/remove the owner’s listing; admin can’t edit it either; forged `ownerId`/`role` arguments are rejected by argument validation and role stays `user`; borrower cannot read all loans, members or automation events, or call `setTrustedLender`; admin cannot self-grant Trusted Lender.
 6. Borrower browses tools (3 cards with availability), sees the invalid-date state disabled, opens request modal for days +1…+3, sends request → toast, button becomes “Request pending”, two emails captured in Mailpit (owner + borrower), timeline shows “Request notification sent”.
@@ -592,6 +596,21 @@ The final e2e run used the real Convex dev deployment, the Clerk dev instance wi
 **Reproducing e2e locally**: complete [Local setup](#local-setup) (including test users and the tunnel), keep `npm run dev` running on port 3000, then `npm run test:e2e`. The suite resets the Convex tables via the CLI-only `testSupport:resetLocalDemoData`, seeds its own overdue loan, clears Mailpit, signs in through the real Clerk UI (reusing cached sessions in `.local/storage/` on later runs), and writes screenshots to `docs/screenshots/`.
 
 **Manual checks already covered by the suite**: invalid/tampered/stale HMAC → 401 (both directions), overdue idempotency across two runs, failure triggers the Error Handler, real captured emails in Mailpit, realtime badge updates without reload, and server-side RBAC rejections using real Clerk session tokens via `ConvexHttpClient`.
+
+---
+
+## Requirements traceability (interview crib sheet)
+
+| Evaluation focus | Where it lives | Evidence to point at |
+| --- | --- | --- |
+| **1. Server-side RBAC** — admin vs user, ownership in every function, no trust in client ids/roles, deterministic admin bootstrap | `convex/lib/auth.ts` (`requireUser`, `requireAdmin`, `requireOwner`), `convex/lib/policy.ts` (pure rules), `convex/users.ts` (`ensureUser` derives role from verified email + `LENDLOOP_ADMIN_EMAILS`; no role setter accepts input), `convex/tools.ts`, `convex/borrowRequests.ts`, `convex/automation.ts` | Unit: `tests/unit/policy.test.ts` (full owner/other/admin matrix). E2E: steps 1, 4, 5, 7, 9 — real Clerk tokens call Convex directly and are rejected (`FORBIDDEN`, `UNAUTHENTICATED`, argument-validation errors for forged `ownerId`/`role`). |
+| **2. Two-way HMAC** — canonical JSON both sides, timestamp window, timing-safe compare, reject before acting | `shared/signing.ts` (Convex), `<lendloop-signing>` blocks in all four Code nodes of `n8n/*.json`, `convex/http.ts` (`authenticate` runs before parsing/acting), `convex/automation.ts` (`dispatchEvent`) | Unit: canonicalisation vectors, HMAC equals Node `crypto`, ±300 s boundary, tamper/wrong-secret/malformed cases, **n8n parity test** executing the embedded JS. E2E automation tests 2–3: 401 for missing/bad/stale/tampered signatures on GET and POST; valid GET returns the 5-field projection. |
+| **3. Idempotency** — deterministic reminder key, reruns/retries never duplicate, duplicate POST returns 200 without insert | `convex/lib/dates.ts` (`buildReminderKey`, `parseReminderKey`), `convex/automation.ts` (`getOverdueLoans` excludes already-reminded-today, `recordReminder` dedupes on `by_idempotencyKey`, `recordIncident` dedupes on `workflow:execution`), `convex/lib/outbox.ts` (`request:{id}:{status}`) | Unit: key build/parse/run-date window. E2E automation test 4: workflow run → 1 email + 1 event; duplicate signed POST → `{ ok: true, deduplicated: true }`; second workflow run → still 1 email + 1 event and the loan disappears from today's overdue list. |
+| **4. Reliability** — n8n retries, Convex outbox with attempts/errors, error workflow surfaces failures | `convex/automation.ts` (`dispatchEvent`: 10 s timeout, 5 attempts, 5→40 s backoff, `attempts`/`lastError`/`failed`), `n8n/*.json` (email 3 tries / HTTP 3 tries), `error-handler.json` wired as `errorWorkflow`, Admin → Automation UI | E2E automation test 5: Mailpit stopped → notification fails after retries → `workflow_incident` recorded in Convex + admin failure email → admin “needs attention” query/UI shows it. Earlier live incident (tunnel 502) demonstrated attempts 1→5 and `failed` + `lastError` in the admin log. |
+| **5. Data minimisation** — public page name/category only; minimal n8n payloads | `convex/tools.ts` `listPublic` returns exactly `{ name, category }`; `convex/automation.ts` `getEventContext` payload = eventId, eventType, requestId, toolName, category, status, borrower/owner email+name; `getOverdueLoans` = requestId, toolName, borrowerName, borrowerEmail, endDate; write-back = requestId, endDate, reminderKey; admin-only member/automation views | E2E step 3: DOM + raw `tools:listPublic` projection have exactly `name` + `category` and no PII/description/condition/id. E2E automation test 3: overdue projection has exactly the five keys and no owner data. Unit: no literal secrets/tunnel URLs in workflow JSON. |
+| **6. Integration trap** — Convex cloud cannot reach `localhost:5678`; tunnel n8n, n8n calls `*.convex.site` directly | `docker-compose.yml`, `README` setup steps 6–7, `LENDLOOP_N8N_WEBHOOK_URL` (tunnel URL), `LENDLOOP_CONVEX_SITE_URL` (direct public Convex HTTP actions) | Live verification in both directions: Convex → tunnel → n8n webhook (emails in Mailpit) and n8n → `https://avid-barracuda-659.convex.site/automation/*` (signed GET/POST). Tunnel restart procedure documented. |
+| **7. Secrets hygiene** — env vars/credentials only, nothing in exported workflow JSON or git | `.env.local` / `.env` / `.local` (all gitignored), Convex deployment env, n8n container env + encrypted credential store, `$env.*` references in Code nodes, `.env.example` placeholders only | Unit test asserts no secret values/tunnel URLs/API keys in `n8n/*.json`; repository secret scan (112 candidate files, 0 findings); remote tree contains only `.env.example`; screenshots/README show no keys. |
+| **8. Production reasoning** | [What I would change for production](#what-i-would-change-for-production) | Covers managed n8n with Postgres/queue mode, stable named tunnel/webhook URL, transactional email provider, secret manager + rotation, rate limiting/abuse controls, observability/Sentry/alerting, backups, admin management, data retention, scaling Next.js/Convex. |
 
 ---
 

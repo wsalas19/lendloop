@@ -25,7 +25,10 @@ export const ensureUser = mutation({
     }
     const rawName = (identity.name ?? identity.nickname ?? "").trim();
     const name = (rawName || email.split("@")[0]).slice(0, nameMax);
-    const role = roleForEmail(email, process.env.LENDLOOP_ADMIN_EMAILS);
+    // Admin bootstrap is deterministic: only a verified primary email that is
+    // listed in LENDLOOP_ADMIN_EMAILS becomes admin; everyone else is "user".
+    const adminEmails = process.env.LENDLOOP_ADMIN_EMAILS;
+    const role = identity.emailVerified === false ? "user" : roleForEmail(email, adminEmails);
     const now = Date.now();
 
     const byClerkId = await ctx.db

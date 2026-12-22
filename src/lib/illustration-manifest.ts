@@ -2,12 +2,12 @@
 // Run `npm run illustrations:sync` after adding files to public/illustrations.
 
 export const ILLUSTRATIONS: Record<string, string> = {
-  "admin-workbench": "/illustrations/admin-workbench.jpeg",
-  "empty-toolbox": "/illustrations/empty-toolbox.jpeg",
-  "hero-neighbours": "/illustrations/hero-neighbours.jpeg",
-  "request-inbox": "/illustrations/request-inbox.jpeg",
-  "signin-spot": "/illustrations/signin-spot.jpeg",
-  "step-list": "/illustrations/step-list.jpeg",
-  "step-request": "/illustrations/step-request.jpeg",
-  "step-return": "/illustrations/step-return.jpeg"
+  "admin-workbench": "/illustrations/admin-workbench.png",
+  "empty-toolbox": "/illustrations/empty-toolbox.png",
+  "hero-neighbours": "/illustrations/hero-neighbours.png",
+  "request-inbox": "/illustrations/request-inbox.png",
+  "signin-spot": "/illustrations/signin-spot.png",
+  "step-list": "/illustrations/step-list.png",
+  "step-request": "/illustrations/step-request.png",
+  "step-return": "/illustrations/step-return.png"
 };

@@ -54,7 +54,7 @@ function Hero() {
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(60%_60%_at_70%_0%,#dcefe6_0%,transparent_70%)]"
         aria-hidden="true"
       />
-      <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-16 pt-14 sm:px-6 sm:pt-20 lg:grid-cols-[1.1fr_0.9fr] lg:px-8 lg:pb-24 lg:pt-24">
+      <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-14 sm:px-6 sm:pt-20 lg:grid-cols-[1.05fr_0.95fr] lg:gap-8 lg:px-8 lg:pb-24 lg:pt-24">
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-brand/15 bg-brand-soft px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-brand-ink">
             <SparklesIcon className="h-3.5 w-3.5" />
@@ -97,18 +97,15 @@ function Hero() {
           </ul>
         </div>
 
-        <div className="relative mx-auto mt-2 w-full max-w-sm sm:max-w-md lg:mt-0" aria-hidden="true">
-          <div className="absolute -inset-6 -z-10 rounded-[3rem] bg-brand-soft/80 blur-2xl" />
+        <div className="relative mx-auto mt-2 w-full max-w-md sm:max-w-lg lg:mt-0" aria-hidden="true">
+          <div className="absolute -inset-8 -z-10 rounded-[3rem] bg-brand-soft/70 blur-2xl" />
           {hasIllustration("hero-neighbours") ? (
-            <div className="relative aspect-square overflow-hidden rounded-[2rem] border border-line bg-paper p-2.5 shadow-xl shadow-ink/5">
-              <div className="relative h-full w-full overflow-hidden rounded-[1.5rem]">
-                <Illustration
-                  name="hero-neighbours"
-                  className="object-cover"
-                  sizes="(max-width: 1024px) 90vw, 448px"
-                  priority
-                />
-              </div>
+            <div className="relative aspect-square w-full">
+              <Illustration
+                name="hero-neighbours"
+                sizes="(max-width: 1024px) 92vw, 520px"
+                priority
+              />
             </div>
           ) : (
             <div className="relative rotate-1 rounded-3xl border border-line bg-surface p-6 shadow-xl shadow-ink/5">
@@ -225,8 +222,8 @@ function PublicToolList() {
         {tools.length} {tools.length === 1 ? "tool" : "tools"} available
       </p>
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="public-tool-list">
-        {tools.map((tool) => (
-          <li key={tool._id}>
+        {tools.map((tool, index) => (
+          <li key={`${tool.name}-${tool.category}-${index}`}>
             <article
               className="group flex h-full flex-col gap-6 rounded-2xl border border-line bg-surface p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md"
               data-testid="public-tool-card"
@@ -282,11 +279,10 @@ function HowItWorks() {
         {steps.map((step) => (
           <div key={step.title} className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
             {hasIllustration(step.illustration) ? (
-              <div className="relative mb-4 aspect-[4/3] overflow-hidden rounded-2xl bg-paper">
+              <div className="relative mb-2 h-48 w-full sm:h-52">
                 <Illustration
                   name={step.illustration}
-                  className="object-cover"
-                  sizes="(max-width: 768px) 100vw, 360px"
+                  sizes="(max-width: 768px) 90vw, 360px"
                 />
               </div>
             ) : (
@@ -294,7 +290,7 @@ function HowItWorks() {
                 {step.icon}
               </span>
             )}
-            <h3 className="mt-4 text-base font-semibold text-ink">{step.title}</h3>
+            <h3 className="mt-3 text-base font-semibold text-ink">{step.title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted">{step.copy}</p>
           </div>
         ))}

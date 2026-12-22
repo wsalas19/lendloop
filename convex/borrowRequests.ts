@@ -1,7 +1,7 @@
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { requireUser } from "./lib/auth";
+import { requireOwner, requireUser } from "./lib/auth";
 import { validateLoanRange } from "./lib/dates";
 import { appError } from "./lib/errors";
 import {
@@ -220,9 +220,8 @@ export const approve = mutation({
     if (!request) {
       throw appError("NOT_FOUND", "That request no longer exists.");
     }
-    if (request.ownerId !== user._id) {
-      throw appError("FORBIDDEN", "Only the lender can respond to this request.");
-    }
+    // Ownership is enforced from the verified identity; only the lender may respond.
+    requireOwner(user, request.ownerId, "Only the lender can respond to this request.");
     if (!canDecideRequest(user, request)) {
       throw appError("CONFLICT", "This request has already been decided.");
     }
@@ -250,9 +249,8 @@ export const decline = mutation({
     if (!request) {
       throw appError("NOT_FOUND", "That request no longer exists.");
     }
-    if (request.ownerId !== user._id) {
-      throw appError("FORBIDDEN", "Only the lender can respond to this request.");
-    }
+    // Ownership is enforced from the verified identity; only the lender may respond.
+    requireOwner(user, request.ownerId, "Only the lender can respond to this request.");
     if (!canDecideRequest(user, request)) {
       throw appError("CONFLICT", "This request has already been decided.");
     }
@@ -270,9 +268,7 @@ export const markReturned = mutation({
     if (!request) {
       throw appError("NOT_FOUND", "That request no longer exists.");
     }
-    if (request.ownerId !== user._id) {
-      throw appError("FORBIDDEN", "Only the lender can mark this loan as returned.");
-    }
+    requireOwner(user, request.ownerId, "Only the lender can mark this loan as returned.");
     if (request.status === "returned") {
       throw appError("CONFLICT", "This loan has already been marked as returned.");
     }

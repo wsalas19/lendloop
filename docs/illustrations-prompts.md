@@ -4,9 +4,11 @@ Generate these on your own Google account, save them with the **exact file names
 `public/illustrations/`, then run `npm run illustrations:sync` and refresh the app.
 
 The UI already has slots wired for every image and the current set is included in
-`public/illustrations/` (1400×1400 JPEGs, ≈1.6 MB total, registered in
-`src/lib/illustration-manifest.ts`). Keep this pack to regenerate the artwork or add new pieces;
-the app falls back to its icon/loop-card UI for any asset that is not present.
+`public/illustrations/` as transparent-background PNGs (1400×1400, ≈7 MB total, registered in
+`src/lib/illustration-manifest.ts`). The paper background is cut out of every image, so the artwork
+is placed borderless directly on the page — no frame or tile background. Keep this pack to
+regenerate the artwork or add new pieces; the app falls back to its icon/loop-card UI for any
+asset that is not present.
 
 Until you add or replace a file, the app keeps rendering whatever the manifest currently lists.
 After changing files, run `npm run illustrations:sync`.
@@ -106,8 +108,14 @@ Subject: a friendly hand holding an oversized house key with a loop-shaped keyri
 
 1. Save each image to `public/illustrations/` using the exact names above (`hero-neighbours.png`,
    `step-list.png`, `step-request.png`, `step-return.png`, `empty-toolbox.png`,
-   `request-inbox.png`, `admin-workbench.png`, `signin-spot.png`). `.webp` / `.jpg` also work if
-   you prefer.
+   `request-inbox.png`, `admin-workbench.png`, `signin-spot.png`). The current set was generated on
+   a warm paper background and then cut out to transparent PNGs (flood-fill from the borders so
+   interior whites stay opaque, with a softly feathered ink rim). `.webp` / `.jpg` also work, but a
+   transparent background is strongly preferred now that images render without tiles or borders.
+
+   To repeat the cutout on new JPEGs: `python scripts/illustrations-cutout.py` (needs Python with
+   `pillow`, `numpy` and `scipy`; writes `<name>.png` next to each `*.jpg`/`*.jpeg` and leaves
+   existing PNGs untouched), then `npm run illustrations:sync`.
 2. Run:
 
    ```bash

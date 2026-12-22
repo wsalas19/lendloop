@@ -14,8 +14,8 @@ export default function SignInPage() {
         aria-hidden="true"
       />
       {hasIllustration("signin-spot") ? (
-        <div className="relative mb-4 h-28 w-28 overflow-hidden rounded-[1.75rem] border border-line bg-paper shadow-sm">
-          <Illustration name="signin-spot" sizes="112px" className="object-cover" priority />
+        <div className="relative mb-2 h-36 w-36">
+          <Illustration name="signin-spot" sizes="144px" priority />
         </div>
       ) : null}
       <Link href="/" className="flex items-center gap-2.5 rounded-lg" aria-label="Back to LendLoop home">
@@ -25,7 +25,7 @@ export default function SignInPage() {
       <p className="mt-3 max-w-sm text-center text-sm text-muted">
         Sign in to list a tool, request a borrow, or manage your loans.
       </p>
-      <div className="mt-6 w-full max-w-md">
+      <div className="mt-6 flex w-full max-w-md justify-center">
         <Suspense
           fallback={
             <div className="flex h-96 items-center justify-center rounded-2xl border border-line bg-surface text-sm text-muted">

@@ -114,8 +114,8 @@ function AdminConsole() {
         description="Review every loan, moderate listings, manage trusted lenders, and keep an eye on the automation pipeline."
         actions={
           hasIllustration("admin-workbench") ? (
-            <div className="relative hidden h-28 w-28 shrink-0 overflow-hidden rounded-2xl border border-line bg-paper shadow-sm md:block">
-              <Illustration name="admin-workbench" sizes="112px" className="object-cover" />
+            <div className="relative hidden h-40 w-40 shrink-0 md:block lg:h-48 lg:w-48">
+              <Illustration name="admin-workbench" sizes="(max-width: 1024px) 160px, 192px" priority />
             </div>
           ) : undefined
         }

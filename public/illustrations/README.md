@@ -6,8 +6,10 @@ Put the Nano Banana spot illustrations here using the exact base names below, th
 npm run illustrations:sync
 ```
 
-The sync script regenerates `src/lib/illustration-manifest.ts`, and the app picks the artwork up
-automatically. `.png`, `.webp`, `.jpg` and `.avif` are supported.
+The eight illustrations are included as transparent-background PNGs (`*.png` — 1400×1400, paper
+background removed with interior whites kept opaque). They are rendered borderless at larger sizes:
+public hero, “How it works” cards, sign-in/sign-up pages, empty states and the admin console header.
+`.webp`, `.jpg` and `.avif` are also supported; if you drop in JPEGs they keep their paper background.
 
 | File | Used on |
 | --- | --- |

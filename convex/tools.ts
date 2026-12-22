@@ -1,9 +1,9 @@
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
-import { requireUser } from "./lib/auth";
+import { requireOwner, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
-import { canDeleteTool, canEditTool } from "./lib/policy";
+import { canDeleteTool } from "./lib/policy";
 import { transitionRequest } from "./lib/requestLifecycle";
 import { validateToolInput } from "./lib/validation";
 import { categoryValidator, conditionValidator } from "./schema";
@@ -25,8 +25,8 @@ async function getActiveLoanForTool(ctx: QueryCtx, toolId: Id<"tools">) {
 
 /**
  * PUBLIC, unauthenticated. Returns AVAILABLE tools with an explicit projection
- * of name + category (+ opaque document id for keys). No owner fields, no
- * description, no counts — nothing that identifies a neighbour.
+ * of name + category ONLY. No document ids, owner fields, description or
+ * condition — nothing beyond what the public board renders.
  */
 export const listPublic = query({
   args: {},
@@ -38,7 +38,6 @@ export const listPublic = query({
     return tools
       .filter((tool) => tool.deletedAt === undefined && !busyToolIds.has(tool._id.toString()))
       .map((tool) => ({
-        _id: tool._id,
         name: tool.name,
         category: tool.category,
       }));
@@ -180,9 +179,7 @@ export const update = mutation({
       throw appError("NOT_FOUND", "That listing no longer exists.");
     }
     // Editing is strictly owner-only; admins can remove listings but not rewrite them.
-    if (!canEditTool(user, tool)) {
-      throw appError("FORBIDDEN", "You can only edit your own listings.");
-    }
+    requireOwner(user, tool.ownerId, "You can only edit your own listings.");
     const validated = validateToolInput(args);
     if (!validated.ok) {
       throw appError("VALIDATION", validated.message);
