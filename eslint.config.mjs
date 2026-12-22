@@ -12,6 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Convex generated bindings:
+    "convex/_generated/**",
+    // Local-only runtime state and test artifacts:
+    ".local/**",
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 

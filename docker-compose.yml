@@ -1,0 +1,51 @@
+name: lendloop
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:${N8N_VERSION:-2.50.18}
+    container_name: lendloop-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      N8N_HOST: localhost
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      N8N_LISTEN_ADDRESS: 0.0.0.0
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      N8N_EDITOR_BASE_URL: http://localhost:5678
+      # Lets workflow expressions and Code nodes read $env.* (values come from this file, never from workflow JSON).
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      # Task runners block Node built-ins by default; HMAC verification needs only crypto.
+      NODE_FUNCTION_ALLOW_BUILTIN: "crypto"
+      N8N_SECURE_COOKIE: "false"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      GENERIC_TIMEZONE: UTC
+      TZ: UTC
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      # Consumed by Code nodes via $env; never referenced as literals in workflow JSON.
+      LENDLOOP_WEBHOOK_SECRET: ${LENDLOOP_WEBHOOK_SECRET}
+      LENDLOOP_CONVEX_SITE_URL: ${LENDLOOP_CONVEX_SITE_URL}
+      LENDLOOP_ADMIN_EMAIL: ${LENDLOOP_ADMIN_EMAIL}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  mailpit:
+    image: axllent/mailpit:v1.35
+    container_name: lendloop-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      MP_MAX_MESSAGES: "500"
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+
+volumes:
+  n8n_data:
