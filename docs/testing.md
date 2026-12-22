@@ -19,7 +19,7 @@ npm run test:e2e    # playwright test — tests/e2e (needs the local stack runni
 | `npm run test:unit` | ✅ **41 / 41** passed (2 files) |
 | `npm run build` | ✅ passed — Next.js 16.5.3, static public page + dynamic dashboard routes |
 | Playwright `tests/e2e/automation.spec.ts` | ✅ **5 / 5** passed (≈ 1 min) |
-| Playwright `tests/e2e/lendloop.spec.ts` | ✅ **11 / 11** passed (≈ 1 min) — 16 e2e tests total |
+| Playwright `tests/e2e/lendloop.spec.ts` | ✅ **12 / 12** passed (≈ 1 min) — 17 e2e tests total |
 
 The final e2e run used the real Convex dev deployment, the Clerk dev instance with three real
 signed-in users, Dockerized n8n 2.50.18 + Mailpit, and a public HTTPS tunnel (Pinggy — chosen after
@@ -82,7 +82,7 @@ overdue loan, clears Mailpit, signs in through the real Clerk UI (reusing cached
    Handler records a `workflow_incident` in Convex within 30 s, the admin failure email arrives in
    Mailpit once it is back, and the admin “needs attention” query exposes the failure.
 
-### `tests/e2e/lendloop.spec.ts` (11 serial steps)
+### `tests/e2e/lendloop.spec.ts` (12 serial steps)
 
 1. Signed-in identities and navigation reflect server-derived roles (only the admin sees the Admin
    link).
@@ -125,6 +125,11 @@ overdue loan, clears Mailpit, signs in through the real Clerk UI (reusing cached
 11. Sign out: a signed-in session clicks the visible **Sign out** button in the sidebar, lands back
     on the public landing page with the Clerk CTA visible, and can no longer open `/dashboard`
     (redirected to `/sign-in`).
+12. Pagination: after adding eight more tools as the owner, the public board shows 6 cards with a
+    “Load more tools” button, then 9 cards and no button; authenticated browse shows 9 of 10 active
+    tools then loads the tenth; the Garden category filter returns its 8 tools in one page from
+    the server, and chip counts (“All 10”, “Garden 8”) come from the dedicated counts query. No
+    owner PII appears even after loading every page.
 
 **Manual checks also covered by the suite**: invalid/tampered/stale HMAC → 401 (both directions),
 overdue idempotency across two runs, failure triggers the Error Handler, real captured emails in

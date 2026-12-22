@@ -247,6 +247,21 @@ export type RawConvexClient = {
   mutation: (path: string, args?: Record<string, unknown>) => Promise<unknown>;
 };
 
+/** Pagination options that fetch up to 100 items (used by tests reading whole lists). */
+export const FIRST_PAGE = { numItems: 100, cursor: null };
+
+/** Calls a paginated Convex query and returns its `page` array. */
+export async function queryPage<T>(
+  client: RawConvexClient,
+  path: string,
+  args: Record<string, unknown> = {},
+): Promise<T[]> {
+  const result = (await client.query(path, { ...args, paginationOpts: FIRST_PAGE })) as {
+    page: T[];
+  };
+  return result.page;
+}
+
 /** Builds a Convex client authenticated with the page's Clerk session token (template "convex"). */
 export async function convexClientFor(page: Page): Promise<RawConvexClient> {
   const token = await page.evaluate(async () => {

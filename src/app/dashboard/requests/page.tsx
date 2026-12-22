@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { RequestCard } from "@/components/requests/RequestCard";
 import { buttonClasses } from "@/components/ui/Button";
 import { EmptyState, ErrorBoundary, PageHeader, Skeleton } from "@/components/ui/States";
+import { LoadMore } from "@/components/ui/LoadMore";
 import { SendIcon } from "@/components/icons";
+import { PAGE_SIZE } from "@/lib/pagination";
 
 export default function MyRequestsPage() {
   return (
@@ -17,7 +19,13 @@ export default function MyRequestsPage() {
 }
 
 function MyRequestsContent() {
-  const requests = useQuery(api.borrowRequests.listMineAsBorrower);
+  const {
+    results: requests,
+    status,
+    loadMore,
+  } = usePaginatedQuery(api.borrowRequests.listMineAsBorrower, {}, {
+    initialNumItems: PAGE_SIZE.myRequests,
+  });
 
   return (
     <div>
@@ -31,7 +39,7 @@ function MyRequestsContent() {
         }
       />
 
-      {requests === undefined ? (
+      {status === "LoadingFirstPage" ? (
         <div className="space-y-4" role="status" aria-label="Loading your requests">
           {Array.from({ length: 3 }, (_, index) => (
             <div key={index} className="rounded-2xl border border-line bg-surface p-5">
@@ -59,16 +67,23 @@ function MyRequestsContent() {
           }
         />
       ) : (
-        <ul className="space-y-4" data-testid="my-requests-list">
-          {requests.map((request) => (
-            <li key={request._id}>
-              <RequestCard
-                request={request}
-                party={{ label: "Lent by", name: request.ownerName, trusted: request.ownerTrusted }}
-              />
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-4" data-testid="my-requests-list">
+            {requests.map((request) => (
+              <li key={request._id}>
+                <RequestCard
+                  request={request}
+                  party={{ label: "Lent by", name: request.ownerName, trusted: request.ownerTrusted }}
+                />
+              </li>
+            ))}
+          </ul>
+          <LoadMore
+            status={status}
+            onLoadMore={() => loadMore(PAGE_SIZE.myRequests)}
+            label="Load more requests"
+          />
+        </>
       )}
     </div>
   );

@@ -122,6 +122,28 @@ The `automationEvents.by_idempotencyKey` index is the single uniqueness mechanis
 Convex mutations are serializable, so two concurrent write-backs cannot both insert: the second sees
 the first row and returns `deduplicated: true`.
 
+## Pagination
+
+Every list is server-paginated with Convex's built-in cursor pagination instead of shipping whole
+tables to the browser:
+
+- **Backend**: list queries take `paginationOpts: paginationOptsValidator` (`convex/server`) and end
+  with `.paginate(args.paginationOpts)`, returning `{ page, isDone, continueCursor }`. Only the rows
+  on that page are enriched (tool/owner/borrower joins, availability, activity).
+- **Frontend**: lists use `usePaginatedQuery(api.…, args, { initialNumItems })` plus the shared
+  `<LoadMore />` control (`src/components/ui/LoadMore.tsx`) with page sizes from
+  `src/lib/pagination.ts`. Filters are query arguments, so changing one resets pagination; results
+  stay reactive and new items appear at the top of page 1.
+- **Server-side filters**: browse by category (`by_category` index), incoming by tab
+  (`by_owner_status` index or a status filter), admin loans by status (`by_status` index),
+  automation by “needs attention” (`status != sent`), and soft-deleted tools are excluded with
+  `.filter((q) => q.eq(q.field("deletedAt"), undefined))` so filtered rows never leave a page short.
+- **Counts are separate queries**: `tools.publicAvailableCount`, `tools.categoryCounts`,
+  `borrowRequests.incomingCounts`, `borrowRequests.loanStatusCounts` and
+  `automation.countsForAdmin` feed chips, tabs and summary cards without loading whole tables.
+- **Page sizes**: public board 6 · browse tools 9 · My listings 6 · My requests 5 · Incoming 5 ·
+  admin loans 10 · admin listings 9 · admin members 10 · automation events 10.
+
 ## Data model
 
 `convex/schema.ts`:
@@ -183,8 +205,8 @@ lendloop/
 ├─ src/
 │  ├─ proxy.ts                 Clerk middleware (early /dashboard redirect)
 │  ├─ app/                     landing page, sign-in/up, dashboard (+ listings, requests, incoming, admin)
-│  ├─ components/              dashboard shell, illustration wrapper, tools modals, request cards, UI primitives
-│  └─ lib/                     client error mapping, date formatting, illustration manifest
+│  ├─ components/              dashboard shell, illustration wrapper, LoadMore pager, modals, request cards, UI primitives
+│  └─ lib/                     client error mapping, date formatting, illustration manifest, pagination page sizes
 ├─ n8n/                        exported workflows (no secrets, $env references only)
 │  ├─ request-notification.json
 │  ├─ overdue-reminders.json

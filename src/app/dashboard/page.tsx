@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import {
   CATEGORY_LABELS,
@@ -16,9 +16,11 @@ import { AvailabilityBadge, Avatar } from "@/components/status";
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState, ErrorBoundary, PageHeader, Skeleton } from "@/components/ui/States";
+import { LoadMore } from "@/components/ui/LoadMore";
 import { ClockIcon, PlusIcon, ShieldCheckIcon } from "@/components/icons";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { formatDate } from "@/lib/format";
+import { PAGE_SIZE } from "@/lib/pagination";
 
 type CategoryFilter = ToolCategory | "all";
 
@@ -31,45 +33,27 @@ export default function BrowseToolsPage() {
 }
 
 function BrowseToolsContent() {
-  const tools = useQuery(api.tools.listAll);
   const me = useQuery(api.users.current);
+  const counts = useQuery(api.tools.categoryCounts);
   const [category, setCategory] = useState<CategoryFilter>("all");
   const [requestTool, setRequestTool] = useState<RequestableTool | null>(null);
 
-  const counts = useMemo(() => {
-    const result: Record<CategoryFilter, number> = {
-      all: tools?.length ?? 0,
-      "power-tools": 0,
-      garden: 0,
-      kitchen: 0,
-      camping: 0,
-      cleaning: 0,
-      sports: 0,
-      electronics: 0,
-      other: 0,
-    };
-    for (const tool of tools ?? []) {
-      result[tool.category] += 1;
-    }
-    return result;
-  }, [tools]);
+  const {
+    results: tools,
+    status,
+    loadMore,
+  } = usePaginatedQuery(
+    api.tools.listAll,
+    category === "all" ? {} : { category },
+    { initialNumItems: PAGE_SIZE.browseTools },
+  );
 
-  const filtered = useMemo(() => {
-    if (!tools) {
-      return [];
-    }
-    if (category === "all") {
-      return tools;
-    }
-    return tools.filter((tool) => tool.category === category);
-  }, [tools, category]);
-
-  if (tools === undefined || me === undefined || me === null) {
+  if (status === "LoadingFirstPage" || me === undefined || me === null) {
     return (
       <div>
         <PageHeader title="Browse tools" description="Everything your neighbours are sharing right now." />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-label="Loading tools">
-          {Array.from({ length: 6 }, (_, index) => (
+          {Array.from({ length: PAGE_SIZE.browseTools }, (_, index) => (
             <div key={index} className="rounded-2xl border border-line bg-surface p-5">
               <div className="flex items-start justify-between">
                 <Skeleton className="h-11 w-11" />
@@ -101,19 +85,19 @@ function BrowseToolsContent() {
       />
 
       <div className="mb-6 -mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filter by category">
-        <FilterChip label="All" count={counts.all} active={category === "all"} onClick={() => setCategory("all")} />
+        <FilterChip label="All" count={counts?.all ?? "…"} active={category === "all"} onClick={() => setCategory("all")} />
         {TOOL_CATEGORIES.map((value) => (
           <FilterChip
             key={value}
             label={CATEGORY_LABELS[value]}
-            count={counts[value]}
+            count={counts?.[value] ?? "…"}
             active={category === value}
             onClick={() => setCategory(value)}
           />
         ))}
       </div>
 
-      {tools.length === 0 ? (
+      {tools.length === 0 && (counts === undefined ? status === "Exhausted" : counts.all === 0) ? (
         <EmptyState
           icon={<PlusIcon className="h-6 w-6" />}
           illustration="empty-toolbox"
@@ -125,22 +109,24 @@ function BrowseToolsContent() {
             </Link>
           }
         />
-      ) : filtered.length === 0 ? (
-        <EmptyState
-          illustration="step-list"
-          title={`No ${categoryLabel(category).toLowerCase()} tools yet`}
-          description="Nothing in this category right now. Try another category or check back soon."
-          action={
-            <Button variant="secondary" size="sm" onClick={() => setCategory("all")}>
-              Show all categories
-            </Button>
-          }
-        />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="tool-grid">
-          {filtered.map((tool) => {
-            const isOwner = tool.ownerId === me._id;
-            return (
+        <>
+          {tools.length === 0 ? (
+            <EmptyState
+              illustration="step-list"
+              title={category === "all" ? "No tools to show yet" : `No ${categoryLabel(category).toLowerCase()} tools yet`}
+              description="Nothing in this category right now. Try another category or check back soon."
+              action={
+                <Button variant="secondary" size="sm" onClick={() => setCategory("all")}>
+                  Show all categories
+                </Button>
+              }
+            />
+          ) : (
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="tool-grid">
+              {tools.map((tool) => {
+                const isOwner = tool.ownerId === me._id;
+                return (
               <li key={tool._id} className="h-full">
                 <article
                   className="flex h-full flex-col rounded-2xl border border-line bg-surface p-5 shadow-sm transition-shadow hover:shadow-md"
@@ -219,9 +205,16 @@ function BrowseToolsContent() {
                   </div>
                 </article>
               </li>
-            );
-          })}
-        </ul>
+                );
+              })}
+            </ul>
+          )}
+          <LoadMore
+            status={status}
+            onLoadMore={() => loadMore(PAGE_SIZE.browseTools)}
+            label="Load more tools"
+          />
+        </>
       )}
 
       <RequestLoanModal tool={requestTool} onClose={() => setRequestTool(null)} />
@@ -236,7 +229,7 @@ function FilterChip({
   onClick,
 }: {
   label: string;
-  count: number;
+  count: number | string;
   active: boolean;
   onClick: () => void;
 }) {

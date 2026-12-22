@@ -42,11 +42,13 @@
   reverification for destructive admin actions.
 - **Product hardening**: borrower-initiated cancellation of pending requests, editing requested dates
   while pending, richer trust signals (completed-loan counts, reviews), image uploads via Convex
-  file storage, timezone-aware “today” for overdue calculations, pagination for large boards,
+  file storage, timezone-aware “today” for overdue calculations, full-text search for large boards,
   accessibility audit with screen readers.
-- **Scaling**: move heavy read models to denormalized aggregates/triggers, add pagination and search
-  indexes, cache public listings, deploy Next.js on Vercel/Cloudflare with a Convex production
-  deployment and separate Clerk production instance, and load-test the notification path.
+- **Scaling**: server-side pagination is already in place for every list (`usePaginatedQuery` +
+  `.paginate()`); beyond that, move heavy read models to denormalized aggregates/triggers, add
+  search indexes, cache public listings, deploy Next.js on Vercel/Cloudflare with a Convex
+  production deployment and separate Clerk production instance, and load-test the notification
+  path.
 
 ## Known limitations
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery, useQuery } from "convex/react";
 import { Authenticated, Unauthenticated } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -10,7 +10,9 @@ import { CategoryIcon } from "@/components/CategoryIcon";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 import { EmptyState, ErrorBoundary, Skeleton } from "@/components/ui/States";
+import { LoadMore } from "@/components/ui/LoadMore";
 import { Illustration, hasIllustration } from "@/components/Illustration";
+import { PAGE_SIZE } from "@/lib/pagination";
 import {
   ArrowRightIcon,
   BoxIcon,
@@ -186,12 +188,17 @@ function AvailableTools() {
 }
 
 function PublicToolList() {
-  const tools = useQuery(api.tools.listPublic);
+  const {
+    results: tools,
+    status,
+    loadMore,
+  } = usePaginatedQuery(api.tools.listPublic, {}, { initialNumItems: PAGE_SIZE.publicTools });
+  const availableCount = useQuery(api.tools.publicAvailableCount);
 
-  if (tools === undefined) {
+  if (status === "LoadingFirstPage") {
     return (
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading available tools">
-        {Array.from({ length: 6 }, (_, index) => (
+        {Array.from({ length: PAGE_SIZE.publicTools }, (_, index) => (
           <div key={index} className="rounded-2xl border border-line bg-surface p-5">
             <div className="flex items-start justify-between">
               <Skeleton className="h-11 w-11" />
@@ -205,43 +212,48 @@ function PublicToolList() {
     );
   }
 
-  if (tools.length === 0) {
-    return (
-      <EmptyState
-        icon={<BoxIcon className="h-6 w-6" />}
-        illustration="empty-toolbox"
-        title="No tools are available right now"
-        description="Everything on the board is either borrowed or not listed yet. Check back soon — or sign in to share the first tool."
-      />
-    );
-  }
-
   return (
     <div>
       <p className="mb-4 text-sm text-muted" data-testid="public-tool-count">
-        {tools.length} {tools.length === 1 ? "tool" : "tools"} available
+        {availableCount === undefined
+          ? "Loading tools…"
+          : `${availableCount} ${availableCount === 1 ? "tool" : "tools"} available`}
       </p>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="public-tool-list">
-        {tools.map((tool, index) => (
-          <li key={`${tool.name}-${tool.category}-${index}`}>
-            <article
-              className="group flex h-full flex-col gap-6 rounded-2xl border border-line bg-surface p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md"
-              data-testid="public-tool-card"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                  <CategoryIcon category={tool.category} />
-                </span>
-                <Badge tone="green">Available</Badge>
-              </div>
-              <div>
-                <h3 className="text-lg font-semibold tracking-tight text-ink">{tool.name}</h3>
-                <p className="mt-1 text-sm font-medium text-muted">{categoryLabel(tool.category)}</p>
-              </div>
-            </article>
-          </li>
-        ))}
-      </ul>
+      {tools.length === 0 ? (
+        <EmptyState
+          icon={<BoxIcon className="h-6 w-6" />}
+          illustration="empty-toolbox"
+          title="No tools are available right now"
+          description="Everything on the board is either borrowed or not listed yet. Check back soon — or sign in to share the first tool."
+        />
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="public-tool-list">
+          {tools.map((tool, index) => (
+            <li key={`${tool.name}-${tool.category}-${index}`}>
+              <article
+                className="group flex h-full flex-col gap-6 rounded-2xl border border-line bg-surface p-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md"
+                data-testid="public-tool-card"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                    <CategoryIcon category={tool.category} />
+                  </span>
+                  <Badge tone="green">Available</Badge>
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold tracking-tight text-ink">{tool.name}</h3>
+                  <p className="mt-1 text-sm font-medium text-muted">{categoryLabel(tool.category)}</p>
+                </div>
+              </article>
+            </li>
+          ))}
+        </ul>
+      )}
+      <LoadMore
+        status={status}
+        onLoadMore={() => loadMore(PAGE_SIZE.publicTools)}
+        label="Load more tools"
+      />
     </div>
   );
 }

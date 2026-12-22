@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useMemo,
   useState,
   type ComponentType,
   type KeyboardEvent,
@@ -9,7 +8,7 @@ import {
   type SVGProps,
 } from "react";
 import Link from "next/link";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { categoryLabel, conditionLabel } from "@shared/categories";
@@ -17,6 +16,7 @@ import { AvailabilityBadge, Avatar, RequestStatusBadge, RoleBadge, TrustedBadge,
 import { Badge } from "@/components/ui/Badge";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState, ErrorBoundary, PageHeader, Skeleton } from "@/components/ui/States";
+import { LoadMore } from "@/components/ui/LoadMore";
 import { useToast } from "@/components/ui/Toast";
 import { DeleteToolModal, type RemovableTool } from "@/components/tools/DeleteToolModal";
 import { CategoryIcon } from "@/components/CategoryIcon";
@@ -33,6 +33,7 @@ import {
   ZapIcon,
 } from "@/components/icons";
 import { getErrorMessage } from "@/lib/errors";
+import { PAGE_SIZE } from "@/lib/pagination";
 import {
   EVENT_TYPE_LABEL,
   REQUEST_STATUS_LABEL,
@@ -168,28 +169,17 @@ function AdminConsole() {
 }
 
 function LoansPanel() {
-  const loans = useQuery(api.borrowRequests.listAllLoans);
   const [statusFilter, setStatusFilter] = useState<RequestStatus | "all">("all");
-
-  const counts = useMemo(() => {
-    const result: Record<RequestStatus | "all", number> = {
-      all: loans?.length ?? 0,
-      pending: 0,
-      approved: 0,
-      declined: 0,
-      returned: 0,
-    };
-    for (const loan of loans ?? []) {
-      result[loan.status] += 1;
-    }
-    return result;
-  }, [loans]);
-
-  if (loans === undefined) {
-    return <Skeleton className="h-72 w-full rounded-2xl" />;
-  }
-
-  const visible = statusFilter === "all" ? loans : loans.filter((loan) => loan.status === statusFilter);
+  const counts = useQuery(api.borrowRequests.loanStatusCounts);
+  const {
+    results: loans,
+    status,
+    loadMore,
+  } = usePaginatedQuery(
+    api.borrowRequests.listAllLoans,
+    statusFilter === "all" ? {} : { status: statusFilter },
+    { initialNumItems: PAGE_SIZE.adminLoans },
+  );
   const filters: Array<RequestStatus | "all"> = ["all", "pending", "approved", "declined", "returned"];
 
   return (
@@ -208,76 +198,89 @@ function LoansPanel() {
             }`}
           >
             {value === "all" ? "All" : REQUEST_STATUS_LABEL[value]}
-            <span className="text-xs opacity-80">{counts[value]}</span>
+            <span className="text-xs opacity-80">{counts ? counts[value] : "…"}</span>
           </button>
         ))}
       </div>
 
-      {loans.length === 0 ? (
+      {status === "LoadingFirstPage" ? (
+        <Skeleton className="h-72 w-full rounded-2xl" />
+      ) : counts && counts.all === 0 ? (
         <EmptyState
           icon={<ListIcon className="h-6 w-6" />}
           illustration="admin-workbench"
           title="No loans yet"
           description="Borrow requests will appear here as soon as neighbours start lending."
         />
-      ) : visible.length === 0 ? (
+      ) : loans.length === 0 ? (
         <EmptyState
           icon={<ListIcon className="h-6 w-6" />}
           title={`No ${statusFilter === "all" ? "" : REQUEST_STATUS_LABEL[statusFilter].toLowerCase()} loans`}
           description="Nothing matches this filter right now."
         />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm">
-          <table className="w-full min-w-[820px] text-left text-sm" data-testid="admin-loans-table">
-            <caption className="sr-only">All borrow requests on LendLoop</caption>
-            <thead className="border-b border-line bg-paper/70 text-xs uppercase tracking-[0.08em] text-muted">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-semibold">Tool</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Lender</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Borrower</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Dates</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Status</th>
-                <th scope="col" className="px-4 py-3 font-semibold">Returned</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {visible.map((loan) => (
-                <tr key={loan._id} className="align-top">
-                  <td className="px-4 py-3.5">
-                    <div className="font-medium text-ink">{loan.toolName}</div>
-                    <div className="mt-0.5 text-xs text-muted">
-                      {categoryLabel(loan.category)}
-                      {loan.listingRemoved ? " · listing removed" : ""}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 text-ink">{loan.ownerName}</td>
-                  <td className="px-4 py-3.5 text-ink">{loan.borrowerName}</td>
-                  <td className="whitespace-nowrap px-4 py-3.5 text-ink">
-                    {formatDate(loan.startDate)}
-                    <span className="text-muted"> → </span>
-                    {formatDate(loan.endDate)}
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <RequestStatusBadge status={loan.status} />
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3.5 text-muted">
-                    {loan.returnedAt ? formatDateTime(loan.returnedAt) : "—"}
-                  </td>
+        <>
+          <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm">
+            <table className="w-full min-w-[820px] text-left text-sm" data-testid="admin-loans-table">
+              <caption className="sr-only">All borrow requests on LendLoop</caption>
+              <thead className="border-b border-line bg-paper/70 text-xs uppercase tracking-[0.08em] text-muted">
+                <tr>
+                  <th scope="col" className="px-4 py-3 font-semibold">Tool</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Lender</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Borrower</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Dates</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Status</th>
+                  <th scope="col" className="px-4 py-3 font-semibold">Returned</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {loans.map((loan) => (
+                  <tr key={loan._id} className="align-top">
+                    <td className="px-4 py-3.5">
+                      <div className="font-medium text-ink">{loan.toolName}</div>
+                      <div className="mt-0.5 text-xs text-muted">
+                        {categoryLabel(loan.category)}
+                        {loan.listingRemoved ? " · listing removed" : ""}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-ink">{loan.ownerName}</td>
+                    <td className="px-4 py-3.5 text-ink">{loan.borrowerName}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-ink">
+                      {formatDate(loan.startDate)}
+                      <span className="text-muted"> → </span>
+                      {formatDate(loan.endDate)}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <RequestStatusBadge status={loan.status} />
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-muted">
+                      {loan.returnedAt ? formatDateTime(loan.returnedAt) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <LoadMore
+            status={status}
+            onLoadMore={() => loadMore(PAGE_SIZE.adminLoans)}
+            label="Load more loans"
+          />
+        </>
       )}
     </div>
   );
 }
 
 function ListingsPanel() {
-  const tools = useQuery(api.tools.listAll);
+  const {
+    results: tools,
+    status,
+    loadMore,
+  } = usePaginatedQuery(api.tools.listAll, {}, { initialNumItems: PAGE_SIZE.adminListings });
   const [deleting, setDeleting] = useState<RemovableTool | null>(null);
 
-  if (tools === undefined) {
+  if (status === "LoadingFirstPage") {
     return <Skeleton className="h-72 w-full rounded-2xl" />;
   }
 
@@ -291,9 +294,10 @@ function ListingsPanel() {
           description="Listings shared by members will show up here. Admins can remove any listing that breaks the community's trust."
         />
       ) : (
-        <ul className="space-y-3" data-testid="admin-listings-list">
-          {tools.map((tool) => (
-            <li key={tool._id}>
+        <>
+          <ul className="space-y-3" data-testid="admin-listings-list">
+            {tools.map((tool) => (
+              <li key={tool._id}>
               <article className="flex flex-col gap-4 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-start gap-3.5">
                   <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
@@ -340,7 +344,13 @@ function ListingsPanel() {
               </article>
             </li>
           ))}
-        </ul>
+          </ul>
+          <LoadMore
+            status={status}
+            onLoadMore={() => loadMore(PAGE_SIZE.adminListings)}
+            label="Load more listings"
+          />
+        </>
       )}
       <DeleteToolModal tool={deleting} onClose={() => setDeleting(null)} />
     </div>
@@ -348,31 +358,42 @@ function ListingsPanel() {
 }
 
 function MembersPanel() {
-  const users = useQuery(api.users.listForAdmin);
   const me = useQuery(api.users.current);
+  const {
+    results: users,
+    status,
+    loadMore,
+  } = usePaginatedQuery(api.users.listForAdmin, {}, { initialNumItems: PAGE_SIZE.adminMembers });
 
-  if (users === undefined || me === undefined) {
+  if (status === "LoadingFirstPage" || me === undefined) {
     return <Skeleton className="h-72 w-full rounded-2xl" />;
   }
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm">
-      <table className="w-full min-w-[680px] text-left text-sm" data-testid="admin-members-table">
-        <caption className="sr-only">LendLoop members and their roles</caption>
-        <thead className="border-b border-line bg-paper/70 text-xs uppercase tracking-[0.08em] text-muted">
-          <tr>
-            <th scope="col" className="px-4 py-3 font-semibold">Member</th>
-            <th scope="col" className="px-4 py-3 font-semibold">Role</th>
-            <th scope="col" className="px-4 py-3 font-semibold">Trusted Lender</th>
-            <th scope="col" className="px-4 py-3 text-right font-semibold">Action</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {users.map((member) => (
-            <MemberRow key={member._id} member={member} isSelf={member._id === me?._id} />
-          ))}
-        </tbody>
-      </table>
+    <div>
+      <div className="overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm">
+        <table className="w-full min-w-[680px] text-left text-sm" data-testid="admin-members-table">
+          <caption className="sr-only">LendLoop members and their roles</caption>
+          <thead className="border-b border-line bg-paper/70 text-xs uppercase tracking-[0.08em] text-muted">
+            <tr>
+              <th scope="col" className="px-4 py-3 font-semibold">Member</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Role</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Trusted Lender</th>
+              <th scope="col" className="px-4 py-3 text-right font-semibold">Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {users.map((member) => (
+              <MemberRow key={member._id} member={member} isSelf={member._id === me?._id} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <LoadMore
+        status={status}
+        onLoadMore={() => loadMore(PAGE_SIZE.adminMembers)}
+        label="Load more members"
+      />
     </div>
   );
 }
@@ -455,23 +476,24 @@ function MemberRow({
 }
 
 function AutomationPanel() {
-  const data = useQuery(api.automation.listForAdmin);
   const [onlyAttention, setOnlyAttention] = useState(false);
-
-  if (data === undefined) {
-    return <Skeleton className="h-72 w-full rounded-2xl" />;
-  }
-
-  const visible = onlyAttention
-    ? data.events.filter((event) => event.status !== "sent")
-    : data.events;
+  const counts = useQuery(api.automation.countsForAdmin);
+  const {
+    results: events,
+    status,
+    loadMore,
+  } = usePaginatedQuery(
+    api.automation.listForAdmin,
+    onlyAttention ? { onlyAttention: true } : {},
+    { initialNumItems: PAGE_SIZE.adminEvents },
+  );
 
   return (
     <div>
       <div className="mb-5 grid gap-3 sm:grid-cols-3">
-        <SummaryCard label="Sent" value={data.counts.sent} tone="green" icon={<CheckIcon className="h-4 w-4" />} />
-        <SummaryCard label="Pending / retrying" value={data.counts.pending} tone="amber" icon={<ClockIcon className="h-4 w-4" />} />
-        <SummaryCard label="Failed" value={data.counts.failed} tone="red" icon={<AlertIcon className="h-4 w-4" />} />
+        <SummaryCard label="Sent" value={counts?.sent ?? 0} tone="green" icon={<CheckIcon className="h-4 w-4" />} />
+        <SummaryCard label="Pending / retrying" value={counts?.pending ?? 0} tone="amber" icon={<ClockIcon className="h-4 w-4" />} />
+        <SummaryCard label="Failed" value={counts?.failed ?? 0} tone="red" icon={<AlertIcon className="h-4 w-4" />} />
       </div>
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -489,7 +511,9 @@ function AutomationPanel() {
         </div>
       </div>
 
-      {visible.length === 0 ? (
+      {status === "LoadingFirstPage" ? (
+        <Skeleton className="h-72 w-full rounded-2xl" />
+      ) : events.length === 0 ? (
         <EmptyState
           icon={onlyAttention ? <CheckIcon className="h-6 w-6" /> : <ZapIcon className="h-6 w-6" />}
           illustration={onlyAttention ? "step-return" : "request-inbox"}
@@ -501,8 +525,9 @@ function AutomationPanel() {
           }
         />
       ) : (
-        <ul className="space-y-3" data-testid="automation-events-list">
-          {visible.map((event) => {
+        <>
+          <ul className="space-y-3" data-testid="automation-events-list">
+            {events.map((event) => {
             const tone =
               event.status === "sent" ? "text-brand bg-brand-soft" : event.status === "failed" ? "text-danger bg-danger-soft" : "text-sun bg-sun-soft";
             const StatusIcon = event.status === "sent" ? CheckIcon : event.status === "failed" ? AlertIcon : ClockIcon;
@@ -554,8 +579,14 @@ function AutomationPanel() {
                 </div>
               </li>
             );
-          })}
-        </ul>
+            })}
+          </ul>
+          <LoadMore
+            status={status}
+            onLoadMore={() => loadMore(PAGE_SIZE.adminEvents)}
+            label="Load more events"
+          />
+        </>
       )}
     </div>
   );

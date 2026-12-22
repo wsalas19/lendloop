@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { canonicalJson } from "../../shared/signing";
 import {
   CONVEX_SITE_URL,
+  FIRST_PAGE,
   account,
   clearMailpit,
   convexClientFor,
@@ -102,8 +103,10 @@ test.describe.serial("automation security & reliability", () => {
 
   async function adminEvents(): Promise<AdminAutomationEvent[]> {
     const client = await convexClientFor(adminPage);
-    const data = (await client.query("automation:listForAdmin")) as { events: AdminAutomationEvent[] };
-    return data.events;
+    const data = (await client.query("automation:listForAdmin", { paginationOpts: FIRST_PAGE })) as {
+      page: AdminAutomationEvent[];
+    };
+    return data.page;
   }
 
   test.beforeAll(async ({ browser: fixtureBrowser }) => {

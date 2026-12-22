@@ -2,18 +2,20 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useQuery } from "convex/react";
+import { usePaginatedQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import { categoryLabel, conditionLabel } from "@shared/categories";
 import { AvailabilityBadge } from "@/components/status";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { EmptyState, ErrorBoundary, PageHeader, Skeleton } from "@/components/ui/States";
+import { LoadMore } from "@/components/ui/LoadMore";
 import { ToolFormModal, type EditableTool } from "@/components/tools/ToolFormModal";
 import { DeleteToolModal, type RemovableTool } from "@/components/tools/DeleteToolModal";
 import { CategoryIcon } from "@/components/CategoryIcon";
 import { InboxIcon, PencilIcon, PlusIcon, TrashIcon, WrenchIcon } from "@/components/icons";
 import { formatDate, relativeTime } from "@/lib/format";
+import { PAGE_SIZE } from "@/lib/pagination";
 
 export default function MyListingsPage() {
   return (
@@ -24,7 +26,11 @@ export default function MyListingsPage() {
 }
 
 function MyListingsContent() {
-  const tools = useQuery(api.tools.listMine);
+  const {
+    results: tools,
+    status,
+    loadMore,
+  } = usePaginatedQuery(api.tools.listMine, {}, { initialNumItems: PAGE_SIZE.myListings });
   const [formOpen, setFormOpen] = useState(false);
   const [editingTool, setEditingTool] = useState<EditableTool | null>(null);
   const [deletingTool, setDeletingTool] = useState<RemovableTool | null>(null);
@@ -57,7 +63,7 @@ function MyListingsContent() {
         }
       />
 
-      {tools === undefined ? (
+      {status === "LoadingFirstPage" ? (
         <div className="space-y-4" role="status" aria-label="Loading your listings">
           {Array.from({ length: 3 }, (_, index) => (
             <div key={index} className="rounded-2xl border border-line bg-surface p-5">
@@ -86,9 +92,10 @@ function MyListingsContent() {
           }
         />
       ) : (
-        <ul className="space-y-4" data-testid="listings-list">
-          {tools.map((tool) => (
-            <li key={tool._id}>
+        <>
+          <ul className="space-y-4" data-testid="listings-list">
+            {tools.map((tool) => (
+              <li key={tool._id}>
               <article
                 className="rounded-2xl border border-line bg-surface p-5 shadow-sm"
                 data-testid="listing-card"
@@ -150,9 +157,15 @@ function MyListingsContent() {
                   </div>
                 </div>
               </article>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+          <LoadMore
+            status={status}
+            onLoadMore={() => loadMore(PAGE_SIZE.myListings)}
+            label="Load more listings"
+          />
+        </>
       )}
 
       <ToolFormModal open={formOpen} tool={editingTool} onClose={closeForm} />

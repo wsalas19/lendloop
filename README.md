@@ -23,6 +23,9 @@ Built with **Next.js (App Router) · TypeScript · Clerk · Convex · n8n · Tai
 - **Automation (n8n):** signed webhook notifications on every request change, a daily overdue
   reminder job that writes results back idempotently, and an error-handler workflow that reports
   failures to the admin inbox and the admin console. Emails are captured locally in Mailpit.
+- **Pagination everywhere:** every list (public board, browse, listings, requests, incoming, admin
+  loans / listings / members / automation) is server-paginated with “Load more”; filters and
+  tab/chip counts are computed by the backend, not by loading whole tables.
 
 ## Screenshots
 
@@ -128,7 +131,7 @@ npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
 npm run test:unit   # 41 unit tests (Vitest)
 npm run build       # next build
-npm run test:e2e    # 16 Playwright tests against the real local stack
+npm run test:e2e    # 17 Playwright tests against the real local stack
 ```
 
 All green as of 22 Dec 2026. What each test covers and how to reproduce:
@@ -147,8 +150,8 @@ All green as of 22 Dec 2026. What each test covers and how to reproduce:
 - **Hardening & observability:** rate limiting and security headers, structured logs plus
   Sentry-style alerting on failed outbox events and workflow incidents.
 - **Operations:** Convex backups and a retention policy for `automationEvents`, a real admin
-  role-management flow with an audit trail instead of the env allow-list, and pagination/read-model
-  scaling for a larger board.
+  role-management flow with an audit trail instead of the env allow-list, and read-model scaling
+  (search indexes, aggregates) for a much larger board.
 
 Full list, with reasoning: [`docs/production.md`](docs/production.md#what-i-would-change-for-production).
 

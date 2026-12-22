@@ -6,6 +6,7 @@ import { canonicalJson } from "../../shared/signing";
 import {
   BASE_URL,
   CONVEX_SITE_URL,
+  FIRST_PAGE,
   MAILPIT_URL,
   ROOT,
   account,
@@ -17,6 +18,7 @@ import {
   mailText,
   mailpitMessages,
   openSignedInPage,
+  queryPage,
   recipients,
   resetDemoData,
   seedOverdueLoan,
@@ -160,7 +162,7 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     borrowerClient = await convexClientFor(borrowerPage);
     adminClient = await convexClientFor(adminPage);
 
-    const members = as<AdminMember[]>(await adminClient.query("users:listForAdmin"));
+    const members = await queryPage<AdminMember>(adminClient, "users:listForAdmin");
     ownerUserId = members.find((member) => member.email === OWNER.email)?._id ?? "";
     borrowerUserId = members.find((member) => member.email === BORROWER.email)?._id ?? "";
     adminUserId = members.find((member) => member.email === ADMIN.email)?._id ?? "";
@@ -181,7 +183,7 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     await expect(ownerPage.locator("aside nav")).not.toContainText("Admin");
     await expect(adminPage.locator("aside nav")).toContainText("Admin");
 
-    const members = as<AdminMember[]>(await adminClient.query("users:listForAdmin"));
+    const members = await queryPage<AdminMember>(adminClient, "users:listForAdmin");
     expect(members.find((member) => member._id === adminUserId)).toMatchObject({ role: "admin", email: ADMIN.email });
     expect(members.find((member) => member._id === ownerUserId)).toMatchObject({ role: "user", email: OWNER.email });
     expect(members.find((member) => member._id === borrowerUserId)).toMatchObject({ role: "user", email: BORROWER.email });
@@ -241,7 +243,7 @@ test.describe("LendLoop neighbourhood lending journey", () => {
 
     await takeScreenshot(ownerPage, "05-owner-listings.png");
 
-    const tools = as<BrowseTool[]>(await borrowerClient.query("tools:listAll"));
+    const tools = await queryPage<BrowseTool>(borrowerClient, "tools:listAll");
     drillId = tools.find((tool) => tool.name === DRILL)?._id ?? "";
     chairId = tools.find((tool) => tool.name === CHAIR)?._id ?? "";
     expect(drillId).not.toBe("");
@@ -301,7 +303,7 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     await takeScreenshot(publicPage, "01-public-landing.png", { fullPage: true });
 
     // The public Convex query projects ONLY name and category — no document ids or owner fields.
-    const projected = as<PublicTool[]>(await unauthenticatedConvexClient().query("tools:listPublic"));
+    const projected = await queryPage<PublicTool>(unauthenticatedConvexClient(), "tools:listPublic");
     expect(projected.map((tool) => tool.name).sort()).toEqual([CHAIR, DRILL].sort());
     for (const tool of projected) {
       expect(Object.keys(tool).sort()).toEqual(["category", "name"]);
@@ -363,9 +365,9 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     expect(response.headers.get("location") ?? "").toMatch(/sign-in|clerk/i);
 
     const anon = unauthenticatedConvexClient();
-    await expectConvexError(anon.query("tools:listAll"), "UNAUTHENTICATED");
-    await expectConvexError(anon.query("borrowRequests:listMineAsBorrower"), "UNAUTHENTICATED");
-    await expectConvexError(anon.query("borrowRequests:listIncoming"), "UNAUTHENTICATED");
+    await expectConvexError(anon.query("tools:listAll", { paginationOpts: FIRST_PAGE }), "UNAUTHENTICATED");
+    await expectConvexError(anon.query("borrowRequests:listMineAsBorrower", { paginationOpts: FIRST_PAGE }), "UNAUTHENTICATED");
+    await expectConvexError(anon.query("borrowRequests:listIncoming", { paginationOpts: FIRST_PAGE }), "UNAUTHENTICATED");
     // users.current is the one tolerant query: it returns null for signed-out visitors so the landing page can boot.
     await expect(anon.query("users:current")).resolves.toBeNull();
     await expectConvexError(
@@ -380,7 +382,7 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     await expectConvexError(anon.mutation("users:ensureUser"), "UNAUTHENTICATED");
 
     // Nothing leaked through: the board still has only the owner's two tools (plus the unavailable tent).
-    const tools = as<BrowseTool[]>(await borrowerClient.query("tools:listAll"));
+    const tools = await queryPage<BrowseTool>(borrowerClient, "tools:listAll");
     expect(tools.some((tool) => tool.name === "Anonymous tool")).toBe(false);
   });
 
@@ -427,9 +429,9 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     expect(borrowerProfile).toMatchObject({ role: "user", email: BORROWER.email });
 
     // Admin-only queries and mutations reject normal users.
-    await expectConvexError(borrowerClient.query("borrowRequests:listAllLoans"), "FORBIDDEN");
-    await expectConvexError(borrowerClient.query("users:listForAdmin"), "FORBIDDEN");
-    await expectConvexError(borrowerClient.query("automation:listForAdmin"), "FORBIDDEN");
+    await expectConvexError(borrowerClient.query("borrowRequests:listAllLoans", { paginationOpts: FIRST_PAGE }), "FORBIDDEN");
+    await expectConvexError(borrowerClient.query("users:listForAdmin", { paginationOpts: FIRST_PAGE }), "FORBIDDEN");
+    await expectConvexError(borrowerClient.query("automation:listForAdmin", { paginationOpts: FIRST_PAGE }), "FORBIDDEN");
     await expectConvexError(
       borrowerClient.mutation("users:setTrustedLender", { userId: borrowerUserId, trustedLender: true }),
       "FORBIDDEN",
@@ -442,7 +444,7 @@ test.describe("LendLoop neighbourhood lending journey", () => {
       /cannot change your own/i,
     );
 
-    const tools = as<BrowseTool[]>(await borrowerClient.query("tools:listAll"));
+    const tools = await queryPage<BrowseTool>(borrowerClient, "tools:listAll");
     expect(tools).toHaveLength(3);
     expect(tools.find((tool) => tool._id === drillId)).toMatchObject({
       name: DRILL,
@@ -482,7 +484,7 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     await expect(toast(borrowerPage, "Borrow request sent")).toBeVisible();
     await expect(drillCard(borrowerPage).getByRole("button", { name: "Request pending" })).toBeDisabled();
 
-    const myRequests = as<BorrowRequestSummary[]>(await borrowerClient.query("borrowRequests:listMineAsBorrower"));
+    const myRequests = await queryPage<BorrowRequestSummary>(borrowerClient, "borrowRequests:listMineAsBorrower");
     const request = myRequests.find((candidate) => candidate.toolId === drillId);
     expect(request, "request should exist").toBeTruthy();
     borrowerRequestId = request?._id ?? "";
@@ -520,7 +522,7 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     await expect(adminDialog).toBeHidden();
     await expect(toast(adminPage, "Borrow request sent")).toBeVisible();
 
-    const adminRequests = as<BorrowRequestSummary[]>(await adminClient.query("borrowRequests:listMineAsBorrower"));
+    const adminRequests = await queryPage<BorrowRequestSummary>(adminClient, "borrowRequests:listMineAsBorrower");
     adminRequestId = adminRequests.find((candidate) => candidate.toolId === drillId && candidate.status === "pending")?._id ?? "";
     expect(adminRequestId).not.toBe("");
     expect(adminRequestId).not.toBe(borrowerRequestId);
@@ -640,12 +642,12 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     );
 
     // An approved loan makes the tool unavailable everywhere and hides it from the public board.
-    const browse = as<BrowseTool[]>(await borrowerClient.query("tools:listAll"));
+    const browse = await queryPage<BrowseTool>(borrowerClient, "tools:listAll");
     expect(browse.find((tool) => tool._id === drillId)).toMatchObject({
       availability: "unavailable",
       unavailableUntil: d3,
     });
-    const publicTools = as<PublicTool[]>(await unauthenticatedConvexClient().query("tools:listPublic"));
+    const publicTools = await queryPage<PublicTool>(unauthenticatedConvexClient(), "tools:listPublic");
     expect(publicTools.map((tool) => tool.name)).toEqual([CHAIR]);
 
     await borrowerPage.goto("/dashboard", { waitUntil: "domcontentloaded" });
@@ -683,12 +685,12 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     });
     expect(recipients(returnedBorrowerMail[0])).toEqual([BORROWER.email]);
 
-    const browse = as<BrowseTool[]>(await borrowerClient.query("tools:listAll"));
+    const browse = await queryPage<BrowseTool>(borrowerClient, "tools:listAll");
     expect(browse.find((tool) => tool._id === drillId)).toMatchObject({
       availability: "available",
       unavailableUntil: null,
     });
-    const publicTools = as<PublicTool[]>(await unauthenticatedConvexClient().query("tools:listPublic"));
+    const publicTools = await queryPage<PublicTool>(unauthenticatedConvexClient(), "tools:listPublic");
     expect(publicTools.map((tool) => tool.name).sort()).toEqual([CHAIR, DRILL].sort());
 
     // Marking an already returned loan fails cleanly.
@@ -723,9 +725,9 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     await expect(adminPage.getByRole("button", { name: `Remove ${CHAIR}` })).toHaveCount(0);
     await expect(adminPage.getByRole("button", { name: `Remove ${DRILL}` })).toBeVisible();
 
-    const afterRemoval = as<BrowseTool[]>(await borrowerClient.query("tools:listAll"));
+    const afterRemoval = await queryPage<BrowseTool>(borrowerClient, "tools:listAll");
     expect(afterRemoval.some((tool) => tool._id === chairId)).toBe(false);
-    const ownerListings = as<Array<{ name: string }>>(await ownerClient.query("tools:listMine"));
+    const ownerListings = await queryPage<{ name: string }>(ownerClient, "tools:listMine");
     expect(ownerListings.map((tool) => tool.name)).toEqual([DRILL]);
     await ownerPage.goto("/dashboard/listings", { waitUntil: "domcontentloaded" });
     await expect(ownerPage.getByTestId("listing-card")).toHaveCount(1);
@@ -882,5 +884,57 @@ test.describe("LendLoop neighbourhood lending journey", () => {
     await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
     await page.waitForURL(/\/sign-in/, { timeout: 30_000 });
     await context.close();
+  });
+
+  test("12 · long lists paginate server-side with Load more", async () => {
+    // Create eight extra tools as the owner (active tools become: drill + 8 garden tools + the
+    // seeded tent = 10; the chair was removed in step 9 and no longer appears in any list).
+    for (let index = 1; index <= 8; index += 1) {
+      await ownerClient.mutation("tools:create", {
+        name: `Garden Tool ${index}`,
+        category: "garden",
+        condition: "good",
+        description: `Pagination test tool number ${index} for the neighbourhood board.`,
+      });
+    }
+
+    // Public board: first page holds 6 available tools; Load more reveals the remaining 3.
+    const publicContext = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+    const publicPage = await publicContext.newPage();
+    await publicPage.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(publicPage.getByTestId("public-tool-count")).toHaveText("9 tools available");
+    await expect(publicPage.getByTestId("public-tool-card")).toHaveCount(6);
+    const publicLoadMore = publicPage.getByRole("button", { name: "Load more tools" });
+    await expect(publicLoadMore).toBeVisible();
+    await publicLoadMore.click();
+    await expect(publicPage.getByTestId("public-tool-card")).toHaveCount(9);
+    await expect(publicLoadMore).toHaveCount(0);
+    // Still no owner PII after loading every page.
+    const publicText = await publicPage.locator("body").innerText();
+    for (const forbidden of ["@example.com", "Olivia", "Sage Seed", "Pagination test tool"]) {
+      expect(publicText).not.toContain(forbidden);
+    }
+    await publicContext.close();
+
+    // Authenticated browse: page size is 9 of 10 active tools, then Load more shows the last one.
+    await ownerPage.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await expect(ownerPage.getByTestId("tool-card")).toHaveCount(9);
+    const browseLoadMore = ownerPage.getByRole("button", { name: "Load more tools" });
+    await expect(browseLoadMore).toBeVisible();
+    await browseLoadMore.click();
+    await expect(ownerPage.getByTestId("tool-card")).toHaveCount(10);
+    await expect(browseLoadMore).toHaveCount(0);
+
+    // Server-side category filter: the 8 garden tools fit in one page and chip counts come from
+    // the dedicated counts query (not from the loaded pages).
+    const gardenChip = ownerPage.getByRole("button", { name: /^Garden/ });
+    await expect(gardenChip).toContainText("8");
+    await expect(ownerPage.getByRole("button", { name: /^All/ })).toContainText("10");
+    await gardenChip.click();
+    await expect(ownerPage.getByTestId("tool-card")).toHaveCount(8);
+    await expect(ownerPage.getByRole("button", { name: "Load more tools" })).toHaveCount(0);
+    for (const card of await ownerPage.getByTestId("tool-card").all()) {
+      await expect(card).toContainText("Garden");
+    }
   });
 });

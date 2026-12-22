@@ -1,4 +1,5 @@
 import { mutation, query } from "./_generated/server";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { requireAdmin, requireIdentity } from "./lib/auth";
 import { appError } from "./lib/errors";
@@ -101,25 +102,21 @@ export const current = query({
 });
 
 export const listForAdmin = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    const users = await ctx.db.query("users").collect();
-    return users
-      .sort((a, b) => {
-        if (a.trustedLender !== b.trustedLender) {
-          return a.trustedLender ? -1 : 1;
-        }
-        return a.name.localeCompare(b.name);
-      })
-      .map((user) => ({
+    const result = await ctx.db.query("users").order("desc").paginate(args.paginationOpts);
+    return {
+      ...result,
+      page: result.page.map((user) => ({
         _id: user._id,
         name: user.name,
         email: user.email,
         role: user.role,
         trustedLender: user.trustedLender,
         createdAt: user.createdAt,
-      }));
+      })),
+    };
   },
 });
 

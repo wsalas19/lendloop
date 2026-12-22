@@ -1,5 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { requireOwner, requireUser } from "./lib/auth";
 import { validateLoanRange } from "./lib/dates";
@@ -14,6 +15,7 @@ import {
 import { enqueueRequestNotification } from "./lib/outbox";
 import { projectActivity } from "./lib/projections";
 import { transitionRequest } from "./lib/requestLifecycle";
+import { requestStatusValidator } from "./schema";
 import type { Doc, Id } from "./_generated/dataModel";
 
 async function getToolOrThrow(ctx: QueryCtx, toolId: Id<"tools">): Promise<Doc<"tools">> {
@@ -97,21 +99,24 @@ export const create = mutation({
   },
 });
 
-/** "My requests": loans the caller asked to borrow. */
+/** "My requests": a page of loans the caller asked to borrow, newest first. */
 export const listMineAsBorrower = query({
-  args: {},
-  handler: async (ctx) => {
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
     const user = await requireUser(ctx);
-    const requests = await ctx.db
+    const result = await ctx.db
       .query("borrowRequests")
       .withIndex("by_borrower", (q) => q.eq("borrowerId", user._id))
       .order("desc")
-      .collect();
+      .paginate(args.paginationOpts);
 
-    return await Promise.all(
-      requests.map(async (request) => {
-        const tool = await ctx.db.get(request.toolId);
-        const owner = await ctx.db.get(request.ownerId);
+    const page = await Promise.all(
+      result.page.map(async (request) => {
+        const [tool, owner, activity] = await Promise.all([
+          ctx.db.get(request.toolId),
+          ctx.db.get(request.ownerId),
+          activityForRequest(ctx, request._id),
+        ]);
         return {
           _id: request._id,
           toolId: request.toolId,
@@ -128,28 +133,60 @@ export const listMineAsBorrower = query({
           updatedAt: request.updatedAt,
           decidedAt: request.decidedAt ?? null,
           returnedAt: request.returnedAt ?? null,
-          activity: await activityForRequest(ctx, request._id),
+          activity,
         };
       }),
     );
+    return { ...result, page };
   },
 });
 
-/** "Incoming requests": requests other people made for the caller's tools. */
-export const listIncoming = query({
-  args: {},
-  handler: async (ctx) => {
-    const user = await requireUser(ctx);
-    const requests = await ctx.db
-      .query("borrowRequests")
-      .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
-      .order("desc")
-      .collect();
+const incomingFilterValidator = v.union(
+  v.literal("all"),
+  v.literal("pending"),
+  v.literal("approved"),
+  v.literal("history"),
+);
 
-    return await Promise.all(
-      requests.map(async (request) => {
-        const tool = await ctx.db.get(request.toolId);
-        const borrower = await ctx.db.get(request.borrowerId);
+/** "Incoming requests": a page of requests for the caller's tools, filterable by state. */
+export const listIncoming = query({
+  args: {
+    filter: v.optional(incomingFilterValidator),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const filter = args.filter ?? "all";
+
+    const result =
+      filter === "pending" || filter === "approved"
+        ? await ctx.db
+            .query("borrowRequests")
+            .withIndex("by_owner_status", (q) => q.eq("ownerId", user._id).eq("status", filter))
+            .order("desc")
+            .paginate(args.paginationOpts)
+        : filter === "history"
+          ? await ctx.db
+              .query("borrowRequests")
+              .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
+              .order("desc")
+              .filter((q) =>
+                q.or(q.eq(q.field("status"), "returned"), q.eq(q.field("status"), "declined")),
+              )
+              .paginate(args.paginationOpts)
+          : await ctx.db
+              .query("borrowRequests")
+              .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
+              .order("desc")
+              .paginate(args.paginationOpts);
+
+    const page = await Promise.all(
+      result.page.map(async (request) => {
+        const [tool, borrower, activity] = await Promise.all([
+          ctx.db.get(request.toolId),
+          ctx.db.get(request.borrowerId),
+          activityForRequest(ctx, request._id),
+        ]);
         return {
           _id: request._id,
           toolId: request.toolId,
@@ -166,24 +203,54 @@ export const listIncoming = query({
           updatedAt: request.updatedAt,
           decidedAt: request.decidedAt ?? null,
           returnedAt: request.returnedAt ?? null,
-          activity: await activityForRequest(ctx, request._id),
+          activity,
         };
       }),
     );
+    return { ...result, page };
   },
 });
 
-/** Admin-only: every loan on the platform. */
-export const listAllLoans = query({
+/** Counts for the incoming-request filter tabs (all rows for this lender). */
+export const incomingCounts = query({
   args: {},
   handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    const requests = await ctx.db
+      .query("borrowRequests")
+      .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
+      .collect();
+    const counts = { all: requests.length, pending: 0, approved: 0, history: 0 };
+    for (const request of requests) {
+      if (request.status === "pending") counts.pending += 1;
+      else if (request.status === "approved") counts.approved += 1;
+      else counts.history += 1;
+    }
+    return counts;
+  },
+});
+
+/** Admin-only: a page of every loan on the platform, optionally filtered by status. */
+export const listAllLoans = query({
+  args: {
+    status: v.optional(requestStatusValidator),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
     const user = await requireUser(ctx);
     if (!canViewAllLoans(user)) {
       throw appError("FORBIDDEN", "Admin access is required to view all loans.");
     }
-    const requests = await ctx.db.query("borrowRequests").order("desc").collect();
-    return await Promise.all(
-      requests.map(async (request) => {
+    const result = args.status
+      ? await ctx.db
+          .query("borrowRequests")
+          .withIndex("by_status", (q) => q.eq("status", args.status!))
+          .order("desc")
+          .paginate(args.paginationOpts)
+      : await ctx.db.query("borrowRequests").order("desc").paginate(args.paginationOpts);
+
+    const page = await Promise.all(
+      result.page.map(async (request) => {
         const [tool, owner, borrower] = await Promise.all([
           ctx.db.get(request.toolId),
           ctx.db.get(request.ownerId),
@@ -208,6 +275,28 @@ export const listAllLoans = query({
         };
       }),
     );
+    return { ...result, page };
+  },
+});
+
+/** Counts per loan status for the admin filter chips. */
+export const loanStatusCounts = query({
+  args: {},
+  handler: async (ctx) => {
+    const user = await requireUser(ctx);
+    if (!canViewAllLoans(user)) {
+      throw appError("FORBIDDEN", "Admin access is required to view all loans.");
+    }
+    const counts = { all: 0, pending: 0, approved: 0, declined: 0, returned: 0 };
+    for (const status of ["pending", "approved", "declined", "returned"] as const) {
+      const rows = await ctx.db
+        .query("borrowRequests")
+        .withIndex("by_status", (q) => q.eq("status", status))
+        .collect();
+      counts[status] = rows.length;
+      counts.all += rows.length;
+    }
+    return counts;
   },
 });
 

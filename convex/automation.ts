@@ -1,5 +1,6 @@
 import { internalAction, internalMutation, internalQuery, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -342,28 +343,32 @@ async function toolNameForRequest(ctx: QueryCtx, requestId?: Id<"borrowRequests"
   return tool?.name ?? "Removed listing";
 }
 
-/** Admin observability: recent automation events, failures first-class, plus status counts. */
+/**
+ * Admin observability: a page of automation events, newest first, optionally
+ * only the ones needing attention (pending retries + failed events/incidents).
+ */
 export const listForAdmin = query({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    onlyAttention: v.optional(v.boolean()),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    const events = await ctx.db
-      .query("automationEvents")
-      .withIndex("by_createdAt")
-      .order("desc")
-      .take(100);
+    const result = args.onlyAttention
+      ? await ctx.db
+          .query("automationEvents")
+          .withIndex("by_createdAt")
+          .order("desc")
+          .filter((q) => q.neq(q.field("status"), "sent"))
+          .paginate(args.paginationOpts)
+      : await ctx.db
+          .query("automationEvents")
+          .withIndex("by_createdAt")
+          .order("desc")
+          .paginate(args.paginationOpts);
 
-    const counts = { pending: 0, sent: 0, failed: 0 };
-    for (const status of ["pending", "sent", "failed"] as const) {
-      const rows = await ctx.db
-        .query("automationEvents")
-        .withIndex("by_status", (q) => q.eq("status", status))
-        .collect();
-      counts[status] = rows.length;
-    }
-
-    const projected = await Promise.all(
-      events.map(async (event: Doc<"automationEvents">) => {
+    const page = await Promise.all(
+      result.page.map(async (event: Doc<"automationEvents">) => {
         const toolName = await toolNameForRequest(ctx, event.requestId);
         return {
           _id: event._id,
@@ -381,7 +386,23 @@ export const listForAdmin = query({
         };
       }),
     );
+    return { ...result, page };
+  },
+});
 
-    return { events: projected, counts };
+/** Admin observability: sent / pending / failed counters across all events. */
+export const countsForAdmin = query({
+  args: {},
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const counts = { pending: 0, sent: 0, failed: 0 };
+    for (const status of ["pending", "sent", "failed"] as const) {
+      const rows = await ctx.db
+        .query("automationEvents")
+        .withIndex("by_status", (q) => q.eq("status", status))
+        .collect();
+      counts[status] = rows.length;
+    }
+    return counts;
   },
 });

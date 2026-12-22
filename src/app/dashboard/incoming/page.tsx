@@ -1,22 +1,21 @@
 "use client";
 
-import { useMemo, useReducer, useState } from "react";
+import { useReducer, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { RequestCard } from "@/components/requests/RequestCard";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { EmptyState, ErrorBoundary, PageHeader, Skeleton } from "@/components/ui/States";
+import { LoadMore } from "@/components/ui/LoadMore";
 import { useToast } from "@/components/ui/Toast";
 import { CheckIcon, InboxIcon, RepeatIcon, XIcon } from "@/components/icons";
 import { getErrorMessage } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { PAGE_SIZE } from "@/lib/pagination";
 
 type IncomingFilter = "all" | "pending" | "approved" | "history";
-type IncomingSortable = { status: string; createdAt: number };
-
-const STATUS_ORDER: Record<string, number> = { pending: 0, approved: 1, returned: 2, declined: 3 };
 
 export default function IncomingRequestsPage() {
   return (
@@ -27,33 +26,17 @@ export default function IncomingRequestsPage() {
 }
 
 function IncomingRequestsContent() {
-  const requests = useQuery(api.borrowRequests.listIncoming);
   const [filter, setFilter] = useState<IncomingFilter>("all");
-
-  const sorted = useMemo(() => {
-    const list = [...(requests ?? [])];
-    list.sort((a: IncomingSortable, b: IncomingSortable) => {
-      const order = (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9);
-      return order !== 0 ? order : b.createdAt - a.createdAt;
-    });
-    return list;
-  }, [requests]);
-
-  const counts = useMemo(() => {
-    const list = requests ?? [];
-    return {
-      all: list.length,
-      pending: list.filter((request) => request.status === "pending").length,
-      approved: list.filter((request) => request.status === "approved").length,
-      history: list.filter((request) => request.status === "returned" || request.status === "declined").length,
-    };
-  }, [requests]);
-
-  const visible = sorted.filter((request) => {
-    if (filter === "all") return true;
-    if (filter === "history") return request.status === "returned" || request.status === "declined";
-    return request.status === filter;
-  });
+  const counts = useQuery(api.borrowRequests.incomingCounts);
+  const {
+    results: requests,
+    status,
+    loadMore,
+  } = usePaginatedQuery(
+    api.borrowRequests.listIncoming,
+    filter === "all" ? {} : { filter },
+    { initialNumItems: PAGE_SIZE.incomingRequests },
+  );
 
   return (
     <div>
@@ -67,22 +50,9 @@ function IncomingRequestsContent() {
         }
       />
 
-      {requests === undefined ? (
-        <div className="space-y-4" role="status" aria-label="Loading incoming requests">
-          {Array.from({ length: 3 }, (_, index) => (
-            <div key={index} className="rounded-2xl border border-line bg-surface p-5">
-              <div className="flex items-start gap-4">
-                <Skeleton className="h-11 w-11" />
-                <div className="flex-1 space-y-2.5">
-                  <Skeleton className="h-5 w-1/3" />
-                  <Skeleton className="h-4 w-1/4" />
-                  <Skeleton className="h-4 w-1/2" />
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : requests.length === 0 ? (
+      {counts === undefined ? (
+        <RequestListSkeleton />
+      ) : counts.all === 0 ? (
         <EmptyState
           icon={<InboxIcon className="h-6 w-6" />}
           illustration="request-inbox"
@@ -128,7 +98,9 @@ function IncomingRequestsContent() {
             ))}
           </div>
 
-          {visible.length === 0 ? (
+          {status === "LoadingFirstPage" ? (
+            <RequestListSkeleton />
+          ) : requests.length === 0 ? (
             <EmptyState
               icon={<InboxIcon className="h-6 w-6" />}
               illustration="request-inbox"
@@ -142,7 +114,7 @@ function IncomingRequestsContent() {
             />
           ) : (
             <ul className="space-y-4" data-testid="incoming-requests-list">
-              {visible.map((request) => (
+              {requests.map((request) => (
                 <li key={request._id}>
                   <IncomingRequestCard
                     request={request}
@@ -153,8 +125,32 @@ function IncomingRequestsContent() {
               ))}
             </ul>
           )}
+          <LoadMore
+            status={status}
+            onLoadMore={() => loadMore(PAGE_SIZE.incomingRequests)}
+            label="Load more requests"
+          />
         </>
       )}
+    </div>
+  );
+}
+
+function RequestListSkeleton() {
+  return (
+    <div className="space-y-4" role="status" aria-label="Loading incoming requests">
+      {Array.from({ length: 3 }, (_, index) => (
+        <div key={index} className="rounded-2xl border border-line bg-surface p-5">
+          <div className="flex items-start gap-4">
+            <Skeleton className="h-11 w-11" />
+            <div className="flex-1 space-y-2.5">
+              <Skeleton className="h-5 w-1/3" />
+              <Skeleton className="h-4 w-1/4" />
+              <Skeleton className="h-4 w-1/2" />
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

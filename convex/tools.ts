@@ -1,5 +1,6 @@
 import { mutation, query } from "./_generated/server";
 import type { QueryCtx } from "./_generated/server";
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { requireOwner, requireUser } from "./lib/auth";
 import { appError } from "./lib/errors";
@@ -7,7 +8,8 @@ import { canDeleteTool } from "./lib/policy";
 import { transitionRequest } from "./lib/requestLifecycle";
 import { validateToolInput } from "./lib/validation";
 import { categoryValidator, conditionValidator } from "./schema";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
+import type { ToolCategory } from "../shared/categories";
 
 async function activeApprovedRequests(ctx: QueryCtx) {
   return await ctx.db
@@ -24,36 +26,73 @@ async function getActiveLoanForTool(ctx: QueryCtx, toolId: Id<"tools">) {
 }
 
 /**
- * PUBLIC, unauthenticated. Returns AVAILABLE tools with an explicit projection
- * of name + category ONLY. No document ids, owner fields, description or
- * condition — nothing beyond what the public board renders.
+ * PUBLIC, unauthenticated. Returns a paginated page of AVAILABLE tools with an
+ * explicit projection of name + category ONLY. No document ids, owner fields,
+ * description or condition — nothing beyond what the public board renders.
+ * Soft-deleted tools and tools with an approved loan are filtered out (they are
+ * rare, so pages stay full in practice).
  */
 export const listPublic = query({
-  args: {},
-  handler: async (ctx) => {
-    const tools = await ctx.db.query("tools").order("desc").collect();
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
     const busyToolIds = new Set(
       (await activeApprovedRequests(ctx)).map((request) => request.toolId.toString()),
     );
-    return tools
-      .filter((tool) => tool.deletedAt === undefined && !busyToolIds.has(tool._id.toString()))
+    const result = await ctx.db
+      .query("tools")
+      .order("desc")
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .paginate(args.paginationOpts);
+    const page = result.page
+      .filter((tool) => !busyToolIds.has(tool._id.toString()))
       .map((tool) => ({
         name: tool.name,
         category: tool.category,
       }));
+    return { ...result, page };
   },
 });
 
-/** Authenticated browse view: every active listing with live availability and safe owner info. */
-export const listAll = query({
+/** Public count of available tools (a single number, no PII) for the board summary. */
+export const publicAvailableCount = query({
   args: {},
   handler: async (ctx) => {
-    const user = await requireUser(ctx);
-    const tools = (await ctx.db.query("tools").order("desc").collect()).filter(
-      (tool) => tool.deletedAt === undefined,
+    const busyToolIds = new Set(
+      (await activeApprovedRequests(ctx)).map((request) => request.toolId.toString()),
     );
-    const approved = await activeApprovedRequests(ctx);
-    const activeByTool = new Map(approved.map((request) => [request.toolId.toString(), request]));
+    const tools = await ctx.db
+      .query("tools")
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .collect();
+    return tools.filter((tool) => !busyToolIds.has(tool._id.toString())).length;
+  },
+});
+
+/**
+ * Authenticated browse view: one page of active listings with live availability
+ * and safe owner info. Optional category filter runs on the `by_category` index.
+ */
+export const listAll = query({
+  args: {
+    category: v.optional(categoryValidator),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+
+    const result = args.category
+      ? await ctx.db
+          .query("tools")
+          .withIndex("by_category", (q) => q.eq("category", args.category!))
+          .order("desc")
+          .filter((q) => q.eq(q.field("deletedAt"), undefined))
+          .paginate(args.paginationOpts)
+      : await ctx.db
+          .query("tools")
+          .order("desc")
+          .filter((q) => q.eq(q.field("deletedAt"), undefined))
+          .paginate(args.paginationOpts);
+
     const myPending = (
       await ctx.db
         .query("borrowRequests")
@@ -61,83 +100,102 @@ export const listAll = query({
         .collect()
     ).filter((request) => request.status === "pending");
     const pendingToolIds = new Set(myPending.map((request) => request.toolId.toString()));
-    const allPending = await ctx.db
-      .query("borrowRequests")
-      .withIndex("by_status", (q) => q.eq("status", "pending"))
-      .collect();
-    const pendingCountByTool = new Map<string, number>();
-    for (const request of allPending) {
-      const key = request.toolId.toString();
-      pendingCountByTool.set(key, (pendingCountByTool.get(key) ?? 0) + 1);
-    }
 
-    const ownerIds = Array.from(new Set(tools.map((tool) => tool.ownerId)));
-    const owners = await Promise.all(ownerIds.map((ownerId) => ctx.db.get(ownerId)));
-    const ownerById = new Map<string, Doc<"users">>();
-    for (const owner of owners) {
-      if (owner) {
-        ownerById.set(owner._id.toString(), owner);
-      }
-    }
-
-    return tools.map((tool) => {
-      const activeLoan = activeByTool.get(tool._id.toString());
-      const owner = ownerById.get(tool.ownerId.toString());
-      return {
-        _id: tool._id,
-        name: tool.name,
-        category: tool.category,
-        condition: tool.condition,
-        description: tool.description,
-        ownerId: tool.ownerId,
-        ownerName: owner?.name ?? "Neighbour",
-        ownerTrusted: owner?.trustedLender ?? false,
-        availability: activeLoan ? ("unavailable" as const) : ("available" as const),
-        unavailableUntil: activeLoan?.endDate ?? null,
-        hasPendingRequestFromMe: pendingToolIds.has(tool._id.toString()),
-        pendingCount: pendingCountByTool.get(tool._id.toString()) ?? 0,
-        createdAt: tool.createdAt,
-        updatedAt: tool.updatedAt,
-      };
-    });
+    const page = await Promise.all(
+      result.page.map(async (tool) => {
+        const [activeLoan, owner, pending] = await Promise.all([
+            getActiveLoanForTool(ctx, tool._id),
+            ctx.db.get(tool.ownerId),
+            ctx.db
+              .query("borrowRequests")
+              .withIndex("by_tool_status", (q) => q.eq("toolId", tool._id).eq("status", "pending"))
+              .collect(),
+          ]);
+          return {
+            _id: tool._id,
+            name: tool.name,
+            category: tool.category,
+            condition: tool.condition,
+            description: tool.description,
+            ownerId: tool.ownerId,
+            ownerName: owner?.name ?? "Neighbour",
+            ownerTrusted: owner?.trustedLender ?? false,
+            availability: activeLoan ? ("unavailable" as const) : ("available" as const),
+            unavailableUntil: activeLoan?.endDate ?? null,
+            hasPendingRequestFromMe: pendingToolIds.has(tool._id.toString()),
+            pendingCount: pending.length,
+            createdAt: tool.createdAt,
+            updatedAt: tool.updatedAt,
+          };
+        }),
+    );
+    return { ...result, page };
   },
 });
 
-/** "My listings": the caller's own active tools with their request counters. */
-export const listMine = query({
+/** Counts per category (plus "all") for the browse filter chips. */
+export const categoryCounts = query({
   args: {},
   handler: async (ctx) => {
-    const user = await requireUser(ctx);
-    const tools = (
-      await ctx.db
-        .query("tools")
-        .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
-        .order("desc")
-        .collect()
-    ).filter((tool) => tool.deletedAt === undefined);
-
-    return await Promise.all(
-      tools.map(async (tool) => {
-        const pending = await ctx.db
-          .query("borrowRequests")
-          .withIndex("by_tool_status", (q) => q.eq("toolId", tool._id).eq("status", "pending"))
-          .collect();
-        const activeLoan = await getActiveLoanForTool(ctx, tool._id);
-        return {
-          _id: tool._id,
-          name: tool.name,
-          category: tool.category,
-          condition: tool.condition,
-          description: tool.description,
-          availability: activeLoan ? ("unavailable" as const) : ("available" as const),
-          unavailableUntil: activeLoan?.endDate ?? null,
-          activeLoanId: activeLoan?._id ?? null,
-          pendingCount: pending.length,
-          createdAt: tool.createdAt,
-          updatedAt: tool.updatedAt,
-        };
-      }),
+    await requireUser(ctx);
+    const tools = (await ctx.db.query("tools").collect()).filter(
+      (tool) => tool.deletedAt === undefined,
     );
+    const counts: Record<ToolCategory | "all", number> = {
+      all: tools.length,
+      "power-tools": 0,
+      garden: 0,
+      kitchen: 0,
+      camping: 0,
+      cleaning: 0,
+      sports: 0,
+      electronics: 0,
+      other: 0,
+    };
+    for (const tool of tools) {
+      counts[tool.category] += 1;
+    }
+    return counts;
+  },
+});
+
+/** "My listings": a page of the caller's own active tools with their request counters. */
+export const listMine = query({
+  args: { paginationOpts: paginationOptsValidator },
+  handler: async (ctx, args) => {
+    const user = await requireUser(ctx);
+    const result = await ctx.db
+      .query("tools")
+      .withIndex("by_owner", (q) => q.eq("ownerId", user._id))
+      .order("desc")
+      .filter((q) => q.eq(q.field("deletedAt"), undefined))
+      .paginate(args.paginationOpts);
+
+    const page = await Promise.all(
+      result.page.map(async (tool) => {
+          const [pending, activeLoan] = await Promise.all([
+            ctx.db
+              .query("borrowRequests")
+              .withIndex("by_tool_status", (q) => q.eq("toolId", tool._id).eq("status", "pending"))
+              .collect(),
+            getActiveLoanForTool(ctx, tool._id),
+          ]);
+          return {
+            _id: tool._id,
+            name: tool.name,
+            category: tool.category,
+            condition: tool.condition,
+            description: tool.description,
+            availability: activeLoan ? ("unavailable" as const) : ("available" as const),
+            unavailableUntil: activeLoan?.endDate ?? null,
+            activeLoanId: activeLoan?._id ?? null,
+            pendingCount: pending.length,
+            createdAt: tool.createdAt,
+            updatedAt: tool.updatedAt,
+          };
+        }),
+    );
+    return { ...result, page };
   },
 });
 
