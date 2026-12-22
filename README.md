@@ -42,25 +42,25 @@ The codebase is small enough to read in one sitting: Convex functions under `con
 
 All screenshots are captured by the Playwright suite from the running app (`docs/screenshots/`).
 
-| Public landing page (unauthenticated) |
+| Public landing page (unauthenticated, with the illustration set) |
 | --- |
 | ![Public landing page](docs/screenshots/01-public-landing.png) |
 
-| Browse tools | Request a date range |
+| Sign in (single Clerk card + spot illustration) | Browse tools |
 | --- | --- |
-| ![Browse tools](docs/screenshots/03-browse-tools.png) | ![Request modal](docs/screenshots/04-request-modal.png) |
+| ![Sign in](docs/screenshots/13-sign-in.png) | ![Browse tools](docs/screenshots/03-browse-tools.png) |
 
-| Owner listings | Incoming requests + activity |
+| Request a date range | Owner listings |
 | --- | --- |
-| ![My listings](docs/screenshots/05-owner-listings.png) | ![Incoming requests](docs/screenshots/06-owner-incoming.png) |
+| ![Request modal](docs/screenshots/04-request-modal.png) | ![My listings](docs/screenshots/05-owner-listings.png) |
 
-| Borrower request timeline | Admin · all loans |
+| Incoming requests + activity | Borrower request timeline |
 | --- | --- |
-| ![My requests](docs/screenshots/07-my-requests.png) | ![Admin loans](docs/screenshots/08-admin-loans.png) |
+| ![Incoming requests](docs/screenshots/06-owner-incoming.png) | ![My requests](docs/screenshots/07-my-requests.png) |
 
-| Admin · automation & failures | Admin · members & Trusted Lender |
+| Admin · all loans | Admin · automation & failures |
 | --- | --- |
-| ![Admin automation](docs/screenshots/09-admin-automation.png) | ![Admin members](docs/screenshots/10-admin-members.png) |
+| ![Admin loans](docs/screenshots/08-admin-loans.png) | ![Admin automation](docs/screenshots/09-admin-automation.png) |
 
 | Mailpit inbox (captured emails) | Mobile views |
 | --- | --- |
@@ -213,11 +213,10 @@ The `automationEvents.by_idempotencyKey` index is the single uniqueness mechanis
 
 ### Illustrations
 
-The UI is wired for a set of hand-drawn ink spot illustrations generated with Google's Nano Banana (Gemini image model): ink linework with hatching, deep forest green `#0f6b4f` fills, small burnt-orange `#c2410c` accents, on the app's warm paper `#f6f4ef`.
+The UI uses a set of eight hand-drawn ink spot illustrations generated with Google's Nano Banana (Gemini image model): ink linework with hatching, deep forest green `#0f6b4f` fills, small burnt-orange `#c2410c` accents, on the app's warm paper `#f6f4ef`. They are committed in `public/illustrations/` (1:1 JPEG, 1400×1400, ≈1.6 MB total) and registered in `src/lib/illustration-manifest.ts`.
 
-- **Prompt pack:** [`docs/illustrations-prompts.md`](docs/illustrations-prompts.md) — one style prefix plus eight subject prompts, palette table, output settings and placement map.
-- **Drop folder:** `public/illustrations/` — save the PNGs with the exact names (`hero-neighbours`, `step-list`, `step-request`, `step-return`, `empty-toolbox`, `request-inbox`, `admin-workbench`, `signin-spot`; `.png` / `.webp` / `.jpg` all work).
-- **Activate:** `npm run illustrations:sync` scans the folder and regenerates `src/lib/illustration-manifest.ts`; `<Illustration />` renders the artwork and automatically falls back to the previous icon / loop-card UI for any asset that is not present, so the app looks complete before and after the files are added.
+- **Prompt pack:** [`docs/illustrations-prompts.md`](docs/illustrations-prompts.md) — one style prefix plus eight subject prompts, palette table, output settings and placement map (kept for regenerating or adding artwork).
+- **Add or replace artwork:** save files to [`public/illustrations/`](public/illustrations/README.md) using the names below, then run `npm run illustrations:sync` to regenerate the manifest. `<Illustration />` renders each file and falls back to the previous icon / loop-card UI for any asset that is missing.
 
 | Asset | Public page | Authenticated / admin |
 | --- | --- | --- |
@@ -434,15 +433,15 @@ docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5699 n8n n8n execute --id <ove
 
 Emails appear in Mailpit at <http://localhost:8025>; the reminder event appears in the borrower’s request timeline and in **Admin → Automation**.
 
-### 10. Optional: add the spot illustrations
+### 10. Optional: replace or add spot illustrations
 
-Generate the eight ink illustrations with the prompt pack in [`docs/illustrations-prompts.md`](docs/illustrations-prompts.md), save them into `public/illustrations/` with the listed file names, and run:
+The eight illustrations are already included in `public/illustrations/` (JPEG) and synced into the manifest. To regenerate or extend the set, use the prompt pack in [`docs/illustrations-prompts.md`](docs/illustrations-prompts.md), save the files into `public/illustrations/` with the listed base names, and run:
 
 ```bash
 npm run illustrations:sync
 ```
 
-The app switches from its built-in icon/loop fallbacks to the artwork automatically; re-run `npm run test:e2e` to refresh the screenshots in `docs/screenshots/`.
+The app switches to the new artwork automatically; re-run `npm run test:e2e` to refresh the screenshots in `docs/screenshots/`.
 
 ---
 

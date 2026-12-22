@@ -3,8 +3,13 @@
 Generate these on your own Google account, save them with the **exact file names** below into
 `public/illustrations/`, then run `npm run illustrations:sync` and refresh the app.
 
-The UI already has slots wired for every image. Until a file exists, the page shows its previous
-fallback (icon tile, loop card, etc.), so you can add them one at a time.
+The UI already has slots wired for every image and the current set is included in
+`public/illustrations/` (1400×1400 JPEGs, ≈1.6 MB total, registered in
+`src/lib/illustration-manifest.ts`). Keep this pack to regenerate the artwork or add new pieces;
+the app falls back to its icon/loop-card UI for any asset that is not present.
+
+Until you add or replace a file, the app keeps rendering whatever the manifest currently lists.
+After changing files, run `npm run illustrations:sync`.
 
 ## Global settings
 
