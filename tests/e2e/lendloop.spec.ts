@@ -837,4 +837,32 @@ test.describe("LendLoop neighbourhood lending journey", () => {
       await mobileContext.close();
     }
   });
+
+  test("11 · signing out returns to the public page and ends the dashboard session", async () => {
+    const storagePath = path.join(ROOT, ".local", "storage", "borrower.json");
+    test.skip(!fs.existsSync(storagePath), "No cached borrower session available to sign out with");
+
+    // Use a copy of the cached session so the sign-out is isolated to this context.
+    const context = await browser.newContext({
+      baseURL: BASE_URL,
+      viewport: { width: 1366, height: 900 },
+      storageState: storagePath,
+    });
+    const page = await context.newPage();
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("profile-name")).toHaveText(fullName(BORROWER), { timeout: 30_000 });
+
+    await page.getByRole("button", { name: "Sign out" }).click();
+    await page.waitForURL((url) => url.pathname === "/" && url.search === "", { timeout: 30_000 });
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Borrow what you need.");
+    await expect(page.getByRole("button", { name: /Sign in to lend or borrow/i }).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.locator("aside nav")).toHaveCount(0);
+
+    // The signed-out context can no longer open the dashboard.
+    await page.goto("/dashboard", { waitUntil: "domcontentloaded" });
+    await page.waitForURL(/\/sign-in/, { timeout: 30_000 });
+    await context.close();
+  });
 });

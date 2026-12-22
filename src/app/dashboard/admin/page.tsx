@@ -20,6 +20,7 @@ import { EmptyState, ErrorBoundary, PageHeader, Skeleton } from "@/components/ui
 import { useToast } from "@/components/ui/Toast";
 import { DeleteToolModal, type RemovableTool } from "@/components/tools/DeleteToolModal";
 import { CategoryIcon } from "@/components/CategoryIcon";
+import { Illustration, hasIllustration } from "@/components/Illustration";
 import {
   AlertIcon,
   CheckIcon,
@@ -73,6 +74,7 @@ function AdminGate() {
       <div className="mx-auto max-w-lg">
         <EmptyState
           icon={<ShieldCheckIcon className="h-6 w-6" />}
+          illustration="admin-workbench"
           title="Admins only"
           description="Your account doesn't have admin access. Admin rights are granted server-side only when your verified Clerk email is listed in the LENDLOOP_ADMIN_EMAILS deployment variable."
           action={
@@ -110,6 +112,13 @@ function AdminConsole() {
       <PageHeader
         title="Admin console"
         description="Review every loan, moderate listings, manage trusted lenders, and keep an eye on the automation pipeline."
+        actions={
+          hasIllustration("admin-workbench") ? (
+            <div className="relative hidden h-28 w-28 shrink-0 overflow-hidden rounded-2xl border border-line bg-paper shadow-sm md:block">
+              <Illustration name="admin-workbench" sizes="112px" className="object-cover" />
+            </div>
+          ) : undefined
+        }
       />
 
       <div
@@ -205,7 +214,12 @@ function LoansPanel() {
       </div>
 
       {loans.length === 0 ? (
-        <EmptyState icon={<ListIcon className="h-6 w-6" />} title="No loans yet" description="Borrow requests will appear here as soon as neighbours start lending." />
+        <EmptyState
+          icon={<ListIcon className="h-6 w-6" />}
+          illustration="admin-workbench"
+          title="No loans yet"
+          description="Borrow requests will appear here as soon as neighbours start lending."
+        />
       ) : visible.length === 0 ? (
         <EmptyState
           icon={<ListIcon className="h-6 w-6" />}
@@ -270,7 +284,12 @@ function ListingsPanel() {
   return (
     <div>
       {tools.length === 0 ? (
-        <EmptyState icon={<WrenchIcon className="h-6 w-6" />} title="No active listings" description="Listings shared by members will show up here. Admins can remove any listing that breaks the community's trust." />
+        <EmptyState
+          icon={<WrenchIcon className="h-6 w-6" />}
+          illustration="admin-workbench"
+          title="No active listings"
+          description="Listings shared by members will show up here. Admins can remove any listing that breaks the community's trust."
+        />
       ) : (
         <ul className="space-y-3" data-testid="admin-listings-list">
           {tools.map((tool) => (
@@ -473,6 +492,7 @@ function AutomationPanel() {
       {visible.length === 0 ? (
         <EmptyState
           icon={onlyAttention ? <CheckIcon className="h-6 w-6" /> : <ZapIcon className="h-6 w-6" />}
+          illustration={onlyAttention ? "step-return" : "request-inbox"}
           title={onlyAttention ? "Nothing needs attention" : "No automation events yet"}
           description={
             onlyAttention
@@ -506,7 +526,7 @@ function AutomationPanel() {
                         {EVENT_TYPE_LABEL[event.eventType] ?? event.eventType}
                         {event.toolName ? ` · ${event.toolName}` : ""}
                       </h3>
-                      <Badge tone={event.status === "sent" ? "green" : event.status === "failed" ? "red" : "amber"} dot>
+                      <Badge tone={event.status === "sent" ? "green" : event.status === "failed" ? "red" : "amber"}>
                         {event.status === "sent" ? "Sent" : event.status === "failed" ? "Failed" : "Pending"}
                       </Badge>
                       {event.eventType === "request_notification" && event.requestStatus ? (

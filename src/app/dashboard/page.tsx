@@ -116,6 +116,7 @@ function BrowseToolsContent() {
       {tools.length === 0 ? (
         <EmptyState
           icon={<PlusIcon className="h-6 w-6" />}
+          illustration="empty-toolbox"
           title="No tools listed yet"
           description="Be the first on your street to share something. A drill, a tent, a stand mixer — anything you're happy to lend."
           action={
@@ -126,6 +127,7 @@ function BrowseToolsContent() {
         />
       ) : filtered.length === 0 ? (
         <EmptyState
+          illustration="step-list"
           title={`No ${categoryLabel(category).toLowerCase()} tools yet`}
           description="Nothing in this category right now. Try another category or check back soon."
           action={

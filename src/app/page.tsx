@@ -10,6 +10,7 @@ import { CategoryIcon } from "@/components/CategoryIcon";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
 import { EmptyState, ErrorBoundary, Skeleton } from "@/components/ui/States";
+import { Illustration, hasIllustration } from "@/components/Illustration";
 import {
   ArrowRightIcon,
   BoxIcon,
@@ -96,41 +97,52 @@ function Hero() {
           </ul>
         </div>
 
-        <div className="relative mx-auto hidden w-full max-w-md lg:block" aria-hidden="true">
-          <div className="absolute -inset-8 -z-10 rounded-[3rem] bg-brand-soft/80 blur-2xl" />
-          <div className="relative rotate-1 rounded-3xl border border-line bg-surface p-6 shadow-xl shadow-ink/5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                <LoopMark className="h-5 w-5 text-brand" />
-                How a loan loops
+        <div className="relative mx-auto mt-2 w-full max-w-sm sm:max-w-md lg:mt-0" aria-hidden="true">
+          <div className="absolute -inset-6 -z-10 rounded-[3rem] bg-brand-soft/80 blur-2xl" />
+          {hasIllustration("hero-neighbours") ? (
+            <div className="relative aspect-square overflow-hidden rounded-[2rem] border border-line bg-paper p-2.5 shadow-xl shadow-ink/5">
+              <div className="relative h-full w-full overflow-hidden rounded-[1.5rem]">
+                <Illustration
+                  name="hero-neighbours"
+                  className="object-cover"
+                  sizes="(max-width: 1024px) 90vw, 448px"
+                  priority
+                />
               </div>
-              <Badge tone="green" dot>
-                Live
-              </Badge>
             </div>
-            <ol className="mt-5 space-y-3">
-              {[
-                { icon: <BoxIcon className="h-4 w-4" />, title: "List a tool", copy: "Name, category, condition, a line or two." },
-                { icon: <CalendarIcon className="h-4 w-4" />, title: "A neighbour requests dates", copy: "Overlapping approved loans are blocked." },
-                { icon: <InboxIcon className="h-4 w-4" />, title: "You approve or decline", copy: "They get an email the moment you decide." },
-                { icon: <CheckIcon className="h-4 w-4" />, title: "Return it, lend again", copy: "Mark returned and it's back on the board." },
-              ].map((step, index) => (
-                <li key={step.title} className="flex items-center gap-3 rounded-2xl border border-line/80 bg-paper/60 px-3.5 py-3">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                    {step.icon}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-ink">
-                      <span className="mr-1.5 text-brand">{index + 1}.</span>
-                      {step.title}
-                    </p>
-                    <p className="text-xs text-muted">{step.copy}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div className="absolute -bottom-5 -left-6 flex -rotate-2 items-center gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3 shadow-lg shadow-ink/5">
+          ) : (
+            <div className="relative rotate-1 rounded-3xl border border-line bg-surface p-6 shadow-xl shadow-ink/5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                  <LoopMark className="h-5 w-5 text-brand" />
+                  How a loan loops
+                </div>
+                <Badge tone="green">Live</Badge>
+              </div>
+              <ol className="mt-5 space-y-3">
+                {[
+                  { icon: <BoxIcon className="h-4 w-4" />, title: "List a tool", copy: "Name, category, condition, a line or two." },
+                  { icon: <CalendarIcon className="h-4 w-4" />, title: "A neighbour requests dates", copy: "Overlapping approved loans are blocked." },
+                  { icon: <InboxIcon className="h-4 w-4" />, title: "You approve or decline", copy: "They get an email the moment you decide." },
+                  { icon: <CheckIcon className="h-4 w-4" />, title: "Return it, lend again", copy: "Mark returned and it's back on the board." },
+                ].map((step, index) => (
+                  <li key={step.title} className="flex items-center gap-3 rounded-2xl border border-line/80 bg-paper/60 px-3.5 py-3">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                      {step.icon}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-ink">
+                        <span className="mr-1.5 text-brand">{index + 1}.</span>
+                        {step.title}
+                      </p>
+                      <p className="text-xs text-muted">{step.copy}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
+          <div className="absolute -bottom-5 -left-3 flex -rotate-2 items-center gap-2.5 rounded-2xl border border-line bg-surface px-4 py-3 shadow-lg shadow-ink/5 sm:-left-6">
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sun-soft text-sun">
               <CalendarIcon className="h-4 w-4" />
             </span>
@@ -139,7 +151,7 @@ function Hero() {
               <p className="text-[11px] text-muted">Automated daily check via n8n</p>
             </div>
           </div>
-          <div className="absolute -right-4 -top-5 flex rotate-3 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-brand-ink shadow-lg shadow-ink/5">
+          <div className="absolute -right-2 -top-4 flex rotate-3 items-center gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-brand-ink shadow-lg shadow-ink/5 sm:-right-4">
             <ShieldCheckIcon className="h-4 w-4 text-brand" />
             Trusted Lender
           </div>
@@ -200,6 +212,7 @@ function PublicToolList() {
     return (
       <EmptyState
         icon={<BoxIcon className="h-6 w-6" />}
+        illustration="empty-toolbox"
         title="No tools are available right now"
         description="Everything on the board is either borrowed or not listed yet. Check back soon — or sign in to share the first tool."
       />
@@ -222,9 +235,7 @@ function PublicToolList() {
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand">
                   <CategoryIcon category={tool.category} />
                 </span>
-                <Badge tone="green" dot>
-                  Available
-                </Badge>
+                <Badge tone="green">Available</Badge>
               </div>
               <div>
                 <h3 className="text-lg font-semibold tracking-tight text-ink">{tool.name}</h3>
@@ -241,16 +252,19 @@ function PublicToolList() {
 function HowItWorks() {
   const steps = [
     {
+      illustration: "step-list",
       icon: <BoxIcon className="h-5 w-5" />,
       title: "1. List what you own",
       copy: "Add a tool with its category, condition and a short description. You stay in control of every request.",
     },
     {
+      illustration: "step-request",
       icon: <CalendarIcon className="h-5 w-5" />,
       title: "2. Request and approve",
       copy: "Neighbours ask for a date range. LendLoop blocks overlaps, so an approved tool can never be double-booked.",
     },
     {
+      illustration: "step-return",
       icon: <CheckIcon className="h-5 w-5" />,
       title: "3. Lend, return, repeat",
       copy: "Updates arrive by email, overdue loans get automatic reminders, and the tool goes straight back on the board.",
@@ -266,10 +280,20 @@ function HowItWorks() {
       </div>
       <div className="mt-8 grid gap-4 md:grid-cols-3">
         {steps.map((step) => (
-          <div key={step.title} className="rounded-2xl border border-line bg-surface p-6 shadow-sm">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand">
-              {step.icon}
-            </span>
+          <div key={step.title} className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+            {hasIllustration(step.illustration) ? (
+              <div className="relative mb-4 aspect-[4/3] overflow-hidden rounded-2xl bg-paper">
+                <Illustration
+                  name={step.illustration}
+                  className="object-cover"
+                  sizes="(max-width: 768px) 100vw, 360px"
+                />
+              </div>
+            ) : (
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                {step.icon}
+              </span>
+            )}
             <h3 className="mt-4 text-base font-semibold text-ink">{step.title}</h3>
             <p className="mt-2 text-sm leading-relaxed text-muted">{step.copy}</p>
           </div>

@@ -85,6 +85,7 @@ function IncomingRequestsContent() {
       ) : requests.length === 0 ? (
         <EmptyState
           icon={<InboxIcon className="h-6 w-6" />}
+          illustration="request-inbox"
           title="No incoming requests yet"
           description="When a neighbour asks to borrow one of your tools, it lands here so you can approve or decline. Share a listing to get started."
           action={
@@ -130,6 +131,7 @@ function IncomingRequestsContent() {
           {visible.length === 0 ? (
             <EmptyState
               icon={<InboxIcon className="h-6 w-6" />}
+              illustration="request-inbox"
               title="Nothing here right now"
               description="No requests match this filter. Try another tab to see the rest of your incoming requests."
               action={

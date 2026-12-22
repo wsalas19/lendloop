@@ -86,7 +86,9 @@ All screenshots are captured by the Playwright suite from the running app (`docs
   - *Listings* — remove any active listing (confirmation explains the impact).
   - *Members* — directory with roles and a button to grant/revoke **Trusted Lender** (not on yourself).
   - *Automation* — sent/pending/failed counters, event list with attempt counts, idempotency key, and `lastError`; “Needs attention” filter shows only failed or retrying events (including failures reported by the n8n Error Handler).
-- **UX details** — responsive sidebar on desktop / scrollable top tabs on mobile, loading skeletons, empty states, error boundaries with retry, connection banner when the Convex socket reconnects, accessible labels, native `<dialog>` modals (focus trap + Escape), `aria-live` toasts, status badges with dots, reduced-motion support.
+- **UX details** — responsive sidebar on desktop / scrollable top tabs on mobile, loading skeletons, empty states, error boundaries with retry, connection banner when the Convex socket reconnects, accessible labels, native `<dialog>` modals (focus trap + Escape), `aria-live` toasts, text-only status pills (bold coloured labels, no decorative dots), reduced-motion support.
+- **Visible sign out** — the sidebar footer and the mobile header both have a dedicated **Sign out** button (Clerk `signOut({ redirectUrl: "/" })`) that ends the session and returns to the public landing page.
+- **Hand-drawn spot illustrations** — the public hero, the three “How it works” steps, the auth pages, empty states across Browse / My requests / Incoming / Admin, and the admin header all have slots for editorial ink illustrations (app green + burnt-orange accents). See [Illustrations](#illustrations).
 
 ### Automation
 1. **Request notifications** (`n8n/request-notification.json`)
@@ -208,6 +210,25 @@ headers       = x-lendloop-timestamp, x-lendloop-signature
 | `workflow_incident` | `incident:{workflowName}:{executionId}` | Signed `POST /automation/incidents` (n8n Error Handler) | `failed` |
 
 The `automationEvents.by_idempotencyKey` index is the single uniqueness mechanism for all three.
+
+### Illustrations
+
+The UI is wired for a set of hand-drawn ink spot illustrations generated with Google's Nano Banana (Gemini image model): ink linework with hatching, deep forest green `#0f6b4f` fills, small burnt-orange `#c2410c` accents, on the app's warm paper `#f6f4ef`.
+
+- **Prompt pack:** [`docs/illustrations-prompts.md`](docs/illustrations-prompts.md) — one style prefix plus eight subject prompts, palette table, output settings and placement map.
+- **Drop folder:** `public/illustrations/` — save the PNGs with the exact names (`hero-neighbours`, `step-list`, `step-request`, `step-return`, `empty-toolbox`, `request-inbox`, `admin-workbench`, `signin-spot`; `.png` / `.webp` / `.jpg` all work).
+- **Activate:** `npm run illustrations:sync` scans the folder and regenerates `src/lib/illustration-manifest.ts`; `<Illustration />` renders the artwork and automatically falls back to the previous icon / loop-card UI for any asset that is not present, so the app looks complete before and after the files are added.
+
+| Asset | Public page | Authenticated / admin |
+| --- | --- | --- |
+| `hero-neighbours` | Hero tile with floating reminder + Trusted Lender chips | — |
+| `step-list` | “How it works” card 1; empty category filter | Category filter with no matches |
+| `step-request` | “How it works” card 2 | — |
+| `step-return` | “How it works” card 3 | Admin → Automation “Nothing needs attention” |
+| `empty-toolbox` | Empty public board | Empty Browse tools and My listings |
+| `request-inbox` | — | Empty My requests, Incoming requests, automation log |
+| `admin-workbench` | — | Admin console header, “Admins only”, empty admin panels |
+| `signin-spot` | Sign-in and sign-up pages | — |
 
 ---
 
@@ -413,6 +434,16 @@ docker compose exec -T -e N8N_RUNNERS_BROKER_PORT=5699 n8n n8n execute --id <ove
 
 Emails appear in Mailpit at <http://localhost:8025>; the reminder event appears in the borrower’s request timeline and in **Admin → Automation**.
 
+### 10. Optional: add the spot illustrations
+
+Generate the eight ink illustrations with the prompt pack in [`docs/illustrations-prompts.md`](docs/illustrations-prompts.md), save them into `public/illustrations/` with the listed file names, and run:
+
+```bash
+npm run illustrations:sync
+```
+
+The app switches from its built-in icon/loop fallbacks to the artwork automatically; re-run `npm run test:e2e` to refresh the screenshots in `docs/screenshots/`.
+
 ---
 
 ## Environment variables
@@ -519,7 +550,7 @@ npm run test:e2e    # playwright test — tests/e2e (needs the local stack runni
 | `npm run test:unit` | ✅ **41 / 41** passed (2 files) |
 | `npm run build` | ✅ passed — Next.js 16.5.3, static public page + dynamic dashboard routes |
 | Playwright `tests/e2e/automation.spec.ts` | ✅ **5 / 5** passed (≈ 1 min) |
-| Playwright `tests/e2e/lendloop.spec.ts` | ✅ **10 / 10** passed (≈ 1 min) |
+| Playwright `tests/e2e/lendloop.spec.ts` | ✅ **11 / 11** passed (≈ 1 min) — 16 e2e tests total |
 
 The final e2e run used the real Convex dev deployment, the Clerk dev instance with three real signed-in users, Dockerized n8n 2.50.18 + Mailpit, and a public HTTPS tunnel (Pinggy, chosen after cloudflared quick tunnels, localhost.run and Serveo proved unstable — see [Known limitations](#known-limitations)) for Convex → n8n.
 
@@ -546,7 +577,7 @@ The final e2e run used the real Convex dev deployment, the Clerk dev instance wi
 4. Overdue workflow sends exactly one reminder email to the borrower (Mailpit), records exactly one `overdue_reminder` event with the deterministic key, a duplicate signed POST returns `deduplicated: true`, a second workflow run sends no additional email and leaves one event, and the loan disappears from today’s overdue list.
 5. With Mailpit stopped, a signed notification webhook fails after n8n retries (`500`), the Error Handler records a `workflow_incident` in Convex within 30 s, the admin failure email arrives in Mailpit once it is back, and the admin “needs attention” query exposes the failure.
 
-`tests/e2e/lendloop.spec.ts` (10 serial steps)
+`tests/e2e/lendloop.spec.ts` (11 serial steps)
 1. Signed-in identities and navigation reflect server-derived roles (only the admin sees the Admin link).
 2. Owner: empty state → validation errors on empty submit → create tool → edit condition/description → create second tool → screenshots.
 3. Public landing page unauthenticated: tagline, Clerk CTA → `/sign-in`, live list shows only the two available tools, hidden unavailable tent, no names/emails/descriptions/conditions anywhere on the page or in the raw `tools:listPublic` projection (`_id`, `category`, `name` only); desktop + mobile screenshots.
@@ -557,6 +588,7 @@ The final e2e run used the real Convex dev deployment, the Clerk dev instance wi
 8. Owner marks the loan returned → borrower’s open page updates live to `Returned` with timestamp, “Return confirmation sent”, return emails to owner + borrower, tool becomes available again and reappears on the public board; double-return rejected (`CONFLICT`).
 9. Admin console: all-loans table shows returned + declined loans and the seeded tent; admin removes the second listing (disappears from owner listings and browse); admin grants Trusted Lender → badge appears in the owner’s row, sidebar and on the borrower’s tool card; borrower visiting `/dashboard/admin` sees only “Admins only” with no tabs, tables or action buttons.
 10. Request timeline shows all three sent events; a signed incident POST appears under Admin → Automation as `Failed` with its error and the “Needs attention” filter shows only it; Mailpit UI screenshot and the full subject/recipient list assertions; mobile dashboard screenshot.
+11. Sign out: a signed-in session clicks the visible **Sign out** button in the sidebar, lands back on the public landing page with the Clerk CTA visible, and can no longer open `/dashboard` (redirected to `/sign-in`).
 
 **Reproducing e2e locally**: complete [Local setup](#local-setup) (including test users and the tunnel), keep `npm run dev` running on port 3000, then `npm run test:e2e`. The suite resets the Convex tables via the CLI-only `testSupport:resetLocalDemoData`, seeds its own overdue loan, clears Mailpit, signs in through the real Clerk UI (reusing cached sessions in `.local/storage/` on later runs), and writes screenshots to `docs/screenshots/`.
 
@@ -611,7 +643,10 @@ lendloop/
 ├─ tests/
 │  ├─ unit/                    signing + policy tests (Vitest)
 │  └─ e2e/                     automation + full journey (Playwright)
-├─ docs/screenshots/           screenshots captured by the e2e suite
+├─ public/illustrations/       Nano Banana illustration drop folder (prompts in docs/illustrations-prompts.md)
+├─ docs/
+│  ├─ illustrations-prompts.md prompt pack for the hand-drawn spot illustrations
+│  └─ screenshots/             screenshots captured by the e2e suite
 ├─ docker-compose.yml          n8n 2.50.18 + Mailpit v1.35 with persistent volume
 ├─ .env.example                placeholders and locations for every variable
 ├─ playwright.config.ts / vitest.config.ts
@@ -628,6 +663,7 @@ lendloop/
 | `npm run test:unit` / `test` | Vitest unit tests |
 | `npm run test:e2e` | Playwright e2e (Chrome channel, serial) |
 | `npm run setup:n8n` | Import/update workflows into local n8n via its API |
+| `npm run illustrations:sync` | Rescan `public/illustrations/` into the illustration manifest |
 
 ---
 

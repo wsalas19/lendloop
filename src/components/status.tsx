@@ -14,21 +14,15 @@ const STATUS_META: Record<RequestStatus, { label: string; tone: "amber" | "green
 export function RequestStatusBadge({ status }: { status: RequestStatus }) {
   const meta = STATUS_META[status];
   return (
-    <Badge tone={meta.tone} dot>
-      {meta.label}
-    </Badge>
+    <Badge tone={meta.tone}>{meta.label}</Badge>
   );
 }
 
 export function AvailabilityBadge({ availability }: { availability: "available" | "unavailable" }) {
   return availability === "available" ? (
-    <Badge tone="green" dot>
-      Available
-    </Badge>
+    <Badge tone="green">Available</Badge>
   ) : (
-    <Badge tone="amber" dot>
-      Unavailable
-    </Badge>
+    <Badge tone="amber">Unavailable</Badge>
   );
 }
 

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { UserButton, useClerk } from "@clerk/nextjs";
 import { useConvexConnectionState } from "convex/react";
 import type { ComponentType, ReactNode, SVGProps } from "react";
@@ -12,6 +13,7 @@ import { Spinner } from "@/components/ui/Button";
 import {
   BoxIcon,
   InboxIcon,
+  LogOutIcon,
   SendIcon,
   ShieldCheckIcon,
   WrenchIcon,
@@ -57,8 +59,18 @@ export function AppShell({ me, children }: { me: Profile; children: ReactNode })
   const pathname = usePathname();
   const connection = useConvexConnectionState();
   const reconnecting = connection.hasEverConnected && !connection.isWebSocketConnected;
-  const { openUserProfile } = useClerk();
+  const { openUserProfile, signOut } = useClerk();
+  const [signingOut, setSigningOut] = useState(false);
   const items = me.role === "admin" ? [...PRIMARY_NAV, ADMIN_NAV] : PRIMARY_NAV;
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await signOut({ redirectUrl: "/" });
+    } catch {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="relative min-h-screen bg-paper lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -117,12 +129,23 @@ export function AppShell({ me, children }: { me: Profile; children: ReactNode })
               </div>
             ) : null}
           </div>
-          <Link
-            href="/"
-            className="block rounded-xl px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-ink/5 hover:text-ink"
-          >
-            ← Back to public page
-          </Link>
+          <div className="flex items-center justify-between gap-2 px-1">
+            <Link
+              href="/"
+              className="rounded-lg px-2 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-ink/5 hover:text-ink"
+            >
+              ← Public page
+            </Link>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-60"
+            >
+              <LogOutIcon className="h-3.5 w-3.5" />
+              {signingOut ? "Signing out…" : "Sign out"}
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -130,9 +153,19 @@ export function AppShell({ me, children }: { me: Profile; children: ReactNode })
         <header className="sticky top-0 z-30 border-b border-line bg-paper/90 backdrop-blur lg:hidden">
           <div className="flex h-14 items-center justify-between px-4">
             <Brand href="/dashboard" />
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               {me.role === "admin" ? <RoleBadge role="admin" /> : null}
               <UserButton />
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                aria-label="Sign out"
+                title="Sign out"
+                className="rounded-lg p-2 text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-60"
+              >
+                <LogOutIcon className="h-5 w-5" />
+              </button>
             </div>
           </div>
           <nav aria-label="Primary mobile" className="flex gap-1 overflow-x-auto px-3 pb-2">

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:e2e": "playwright test",
-    "setup:n8n": "node scripts/setup-n8n.mjs"
+    "setup:n8n": "node scripts/setup-n8n.mjs",
+    "illustrations:sync": "node scripts/sync-illustrations.mjs"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.15.3",

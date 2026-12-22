@@ -49,6 +49,7 @@ function MyRequestsContent() {
       ) : requests.length === 0 ? (
         <EmptyState
           icon={<SendIcon className="h-6 w-6" />}
+          illustration="request-inbox"
           title="No requests yet"
           description="Find something you need on the board and ask for a date range. The lender approves or declines, and you'll get an email either way."
           action={

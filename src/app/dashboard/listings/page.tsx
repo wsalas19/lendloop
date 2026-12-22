@@ -75,6 +75,7 @@ function MyListingsContent() {
       ) : tools.length === 0 ? (
         <EmptyState
           icon={<WrenchIcon className="h-6 w-6" />}
+          illustration="empty-toolbox"
           title="You haven't listed anything yet"
           description="Turn the tools you rarely use into neighbourly goodwill. Listings take about thirty seconds — name, category, condition and a short description."
           action={

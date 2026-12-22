@@ -2,6 +2,7 @@
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button, Spinner } from "@/components/ui/Button";
+import { Illustration, hasIllustration } from "@/components/Illustration";
 import { AlertIcon, LoopMark } from "@/components/icons";
 
 export function Skeleton({ className = "" }: { className?: string }) {
@@ -42,24 +43,32 @@ export function PageHeader({
 
 export function EmptyState({
   icon,
+  illustration,
   title,
   description,
   action,
   tone = "neutral",
 }: {
   icon?: ReactNode;
+  illustration?: string;
   title: string;
   description?: string;
   action?: ReactNode;
   tone?: "neutral" | "error";
 }) {
+  const illustrationName =
+    tone !== "error" && illustration && hasIllustration(illustration) ? illustration : null;
   return (
     <div
       className={`flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-14 text-center ${
         tone === "error" ? "border-danger/30 bg-danger-soft/40" : "border-line-strong bg-surface/60"
       }`}
     >
-      {icon ? (
+      {illustrationName ? (
+        <div className="relative mb-5 h-40 w-40 overflow-hidden rounded-3xl bg-paper shadow-sm ring-1 ring-line/70">
+          <Illustration name={illustrationName} sizes="160px" className="object-cover" />
+        </div>
+      ) : icon ? (
         <div
           className={`mb-4 flex h-12 w-12 items-center justify-center rounded-2xl ${
             tone === "error" ? "bg-danger-soft text-danger" : "bg-brand-soft text-brand"
